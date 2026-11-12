@@ -120,8 +120,8 @@ All numeric limits come from [`packages/shared/src/constants/limits.ts`](package
 | **Log redaction** | pino redacts the `authorization` and `cookie` headers, `set-cookie`, `*.password`, `*.token`, `*.apiKey`, and the Replicate, Supabase service-role and Upstash token fields | [`apps/api/src/logger.ts`](apps/api/src/logger.ts) |
 | **Shared Zod schemas** | The same schema objects validate API requests and client forms (for example, `transformCustomSchema` for the 10–200-character prompt) | [`packages/shared/src/schemas/index.ts`](packages/shared/src/schemas/index.ts) |
 | **Server-only prompts** | Preset prompts are exported only via the `@styleme/shared/hairstyles/prompts` subpath and imported only by the API. The root export omits them | [`packages/shared/package.json`](packages/shared/package.json), [`apps/api/src/routes/transform.ts`](apps/api/src/routes/transform.ts) |
-| **Fail-fast API env** | Zod-validated at import. Production refuses to start without `FRONTEND_URL`, Supabase and Upstash, or with `REPLICATE_MOCK=1` | [`apps/api/src/env.ts`](apps/api/src/env.ts) |
-| **CORS** | Single origin, pinned to `FRONTEND_URL`, with no wildcards | [`apps/api/src/server.ts`](apps/api/src/server.ts) |
+| **Fail-fast API env** | Zod-validated at import. Production refuses to start without `FRONTEND_URL`, Supabase and Upstash, or with `REPLICATE_MOCK=1`. Outside production, the API refuses Supabase or Upstash URLs that point at production hosts ([ADR-013](docs/adr/013-environment-separation.md)) | [`apps/api/src/env.ts`](apps/api/src/env.ts), [`apps/api/src/env-config.ts`](apps/api/src/env-config.ts) |
+| **CORS** | Single origin, pinned to `FRONTEND_URL`, with no wildcards | [`apps/api/src/app.ts`](apps/api/src/app.ts) |
 | **Row-level security** | `generations` has RLS enabled; users can read and soft-delete only their own rows | [`supabase/migrations/`](supabase/migrations/) |
 
 ### Rewarded credit flow
@@ -208,7 +208,8 @@ apps/
   api/                 Express + TypeScript (CommonJS)
     src/
       env.ts           Zod-validated env, fail-fast at import
-      server.ts        middleware chain and routers
+      app.ts           createApp(): middleware chain and routers
+      server.ts        process entry: guards, listen
       middleware/      auth, rate-limit, validate, error-handler, request-id
       routes/          health, hairstyles, transform, billing, generations
       lib/             redis, quota, rate-limit, ad-session, cursor, replicate-*
@@ -235,7 +236,7 @@ docs/adr/              architecture decision records
 
 **Use your own Supabase and Upstash projects for local development, never the production ones.** Local runs, including E2E, create anonymous users and write quota counters wherever the env points. You can also leave Supabase and Upstash empty: in development the API falls back to a deterministic dev user and an in-memory Redis.
 
-Prerequisites: Node.js 20 (`.nvmrc`), npm 9+, a Replicate API token (not needed with `REPLICATE_MOCK=1`).
+Prerequisites: Node.js 20 (`.nvmrc`), npm 9+, and a Replicate API token if you want real generations. Outside production the Replicate mock is on by default, but `REPLICATE_API_TOKEN` must still be non-empty: the placeholder from `.env.example` is enough.
 
 ```bash
 git clone https://github.com/IvanSytnik/styleme.git
@@ -268,12 +269,12 @@ Any change under `packages/shared/src` requires `npm run build:shared` and an AP
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `REPLICATE_API_TOKEN` | Yes | |
+| `REPLICATE_API_TOKEN` | Yes | Must be non-empty. Any placeholder works while the mock is on |
 | `FRONTEND_URL` | Prod | The single allowed CORS origin. Defaults to `http://localhost:3000` |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Prod | The service-role key stays in the API only |
 | `SUPABASE_JWT_SECRET` | No | Legacy HS256 projects only |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Prod | |
-| `REPLICATE_MOCK` | No | `1` returns a canned image. Refused in production |
+| `REPLICATE_MOCK` | No | Unset, `1` or `true` returns a canned image outside production, so local runs never bill by accident. Set `0` or `false` to call the real model. `1`/`true` is refused in production |
 | `PORT`, `NODE_ENV`, `LOG_LEVEL` | No | Defaults: `3001`, `development`, `info` |
 
 **Web** (`apps/web/.env.local`). All are optional at build time.
@@ -328,7 +329,7 @@ The waves come from the 2026-10-11 production-readiness audit, in suggested orde
 | W6 | Dependency upgrades (`sharp`, `multer`, `next`) and web security headers |
 | W7 | Shell polish: icons, localized metadata, branded 404/error pages, zoom, copy fixes |
 | W8 | Error monitoring |
-| W9 | Separate dev/E2E environments from production (ADR-013, reserved) |
+| W9 | Separate dev/E2E environments from production ([ADR-013](docs/adr/013-environment-separation.md)) |
 | W10 | Preset preview images instead of emoji |
 | W11 | Retention and deletion: hard-delete job, "delete my data" |
 | W12 | Hosting: paid Render plan or keep-warm to remove cold starts |
@@ -351,8 +352,9 @@ The waves come from the 2026-10-11 production-readiness audit, in suggested orde
 | [010](docs/adr/010-i18n-catalog-data-model.md) | i18n strategy & catalog data model | |
 | [011](docs/adr/011-testing-strategy.md) | Testing strategy: Vitest, DI factories, dual-backend contract tests, CI | |
 | [012](docs/adr/012-e2e-replicate-mock.md) | E2E testing: Playwright, Replicate mock, restored i18n middleware | |
-| 013 | Environment separation | Reserved |
+| [013](docs/adr/013-environment-separation.md) | Environment separation: dev and test never touch production | |
 | [014](docs/adr/014-hosting-and-domains.md) | Hosting and domains | Supersedes the hosting parts of 002, 004 and 005 |
+| [015](docs/adr/015-redis-failure-policy.md) | Redis failure policy: fail open on reads, closed on transforms | |
 
 ---
 
