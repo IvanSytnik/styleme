@@ -37,6 +37,9 @@ logs/
 # Testing
 coverage/
 *.lcov
+# Playwright artifacts (any workspace)
+test-results/
+playwright-report/
 
 # Temporary
 tmp/
