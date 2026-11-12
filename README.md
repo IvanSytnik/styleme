@@ -124,6 +124,34 @@ All numeric limits come from [`packages/shared/src/constants/limits.ts`](package
 | **CORS** | Single origin, pinned to `FRONTEND_URL`, with no wildcards | [`apps/api/src/server.ts`](apps/api/src/server.ts) |
 | **Row-level security** | `generations` has RLS enabled; users can read and soft-delete only their own rows | [`supabase/migrations/`](supabase/migrations/) |
 
+### Rewarded credit flow
+
+Web rewarded ads have no server-side verification callback (SSV exists only for mobile SDKs), so the API never trusts the client's "ad finished" event. A credit is granted only after the server-issued nonce passes every check below. Both endpoints also sit behind `requireAuth` and the per-IP `/api/*` limit. Redis keys get a `dev:` prefix outside production.
+
+```mermaid
+flowchart TD
+    S1["POST /api/billing/ad-session<br/>Bearer JWT"] --> C1{"Views today ≥ MAX_VIEWS_PER_DAY (10)?<br/>GET ad:daily:userId:UTC-date"}
+    C1 -- yes --> E429a["429 AD_CAP_REACHED"]
+    C1 -- no --> N1["Mint a UUID nonce<br/>SET ad:nonce:nonce = userId + issuedAt<br/>EX SESSION_TTL_SECONDS (300)"]
+    N1 --> AD["Client shows the ad<br/>(not verifiable server-side on the web)"]
+    AD --> S2["POST /api/billing/grant-reward<br/>body: nonce"]
+    S2 --> V1{"nonce is a UUID?<br/>Zod grantRewardSchema"}
+    V1 -- no --> E400v["400 VALIDATION_FAILED"]
+    V1 -- yes --> V2{"Nonce exists, not expired<br/>and bound to this user?"}
+    V2 -- no --> E400i["400 AD_SESSION_INVALID"]
+    V2 -- yes --> V3{"≥ MIN_WATCH_SECONDS (15)<br/>since the nonce was issued?"}
+    V3 -- no --> E400t["400 AD_SESSION_INVALID<br/>nonce kept, client may retry"]
+    V3 -- yes --> V4{"Views today ≥ 10?<br/>re-checked at claim time"}
+    V4 -- yes --> E429b["429 AD_CAP_REACHED"]
+    V4 -- no --> V5{"DEL ad:nonce returns 1?<br/>atomic burn"}
+    V5 -- "0: replay or lost race" --> E400i
+    V5 -- 1 --> G1["INCR ad:daily<br/>expires at the next UTC midnight"]
+    G1 --> G2["+1 rewarded credit<br/>capped at MAX_REWARDED_BALANCE (50)<br/>TTL REWARD_TTL_DAYS (7)"]
+    G2 --> OK["200 + fresh balance snapshot"]
+```
+
+Sources: [`apps/api/src/routes/billing.ts`](apps/api/src/routes/billing.ts), [`apps/api/src/lib/ad-session.ts`](apps/api/src/lib/ad-session.ts), [`apps/api/src/lib/quota.ts`](apps/api/src/lib/quota.ts), [`packages/shared/src/constants/limits.ts`](packages/shared/src/constants/limits.ts). The reasoning is in [ADR-009](docs/adr/009-rewarded-ads.md).
+
 ---
 
 ## Measured
