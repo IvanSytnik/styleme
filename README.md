@@ -156,18 +156,18 @@ Sources: [`apps/api/src/routes/billing.ts`](apps/api/src/routes/billing.ts), [`a
 
 ## Measured
 
-Measured on 2026-10-23 against commit `4dd4587` (no code has changed since).
+Measured on 2026-11-12 against commit `73e2e0f`. Lighthouse ran against the live site, <https://styleme.sytnik-studio.com>.
 
 | What | Result |
 | --- | --- |
-| Unit tests, `packages/shared` (Vitest) | **9 passed** |
-| Unit + contract tests, `apps/api` (Vitest) | **28 passed, 8 skipped**. The skipped half of the dual-backend contract test runs against real Upstash only when `TEST_UPSTASH_*` credentials are set |
+| Unit tests, `packages/shared` (Vitest) | **14 passed** |
+| Unit + contract tests, `apps/api` (Vitest) | **66 passed, 8 skipped**. The skipped half of the dual-backend contract test runs against real Upstash only when `TEST_UPSTASH_*` credentials are set |
 | E2E (Playwright, Chromium) | **6 tests in 3 spec files**: happy path, quota exhaustion, locale routing. Runs in CI as a non-blocking job |
-| Lighthouse 12.8.2, mobile | Performance **83** · Accessibility **93** · Best practices **96** · SEO **100** |
+| Lighthouse 12.8.2, mobile | Performance **85** · Accessibility **93** · Best practices **96** · SEO **100** |
 | Lighthouse 12.8.2, desktop | Performance **100** · Accessibility **94** · Best practices **96** · SEO **100** |
-| First Load JS, `/[locale]` (`next build`) | **294 KB** gzip (1,091 KB raw) |
-| ADRs | 13 (001–012, 014; 013 is reserved) |
-| i18n | 4 locales (en, de, uk, ru), **188 keys each**, no key drift |
+| First Load JS, `/[locale]` (`next build`) | **286 KB** gzip (1,050 KB raw) |
+| ADRs | 15 (001–015) |
+| i18n | 4 locales (en, de, uk, ru), **193 keys each**, no key drift |
 | Hairstyle presets | **40** (20 women's, 20 men's) |
 | Dependency upgrades (`sharp`, `multer`, `next`) | planned, wave W6 |
 
