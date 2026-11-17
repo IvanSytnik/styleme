@@ -164,7 +164,7 @@ docs/adr/              architecture decision records
 
 **Use your own Supabase and Upstash projects for local development, never the production ones.** Local runs, including E2E, create anonymous users and write quota counters wherever the env points. You can also leave Supabase and Upstash empty: in development the API falls back to a deterministic dev user and an in-memory Redis.
 
-Prerequisites: Node.js 20 (`.nvmrc`), npm 9+, a Replicate API token (not needed with `REPLICATE_MOCK=1`).
+Prerequisites: Node.js 22 (`.nvmrc`), npm 9+, a Replicate API token (not needed with `REPLICATE_MOCK=1`).
 
 ```bash
 git clone https://github.com/IvanSytnik/styleme.git
