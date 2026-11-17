@@ -35,7 +35,6 @@ export async function showGptRewardedAd(): Promise<AdShowResult> {
   //   3. Wire rewardedSlotReady / rewardedSlotGranted / rewardedSlotClosed.
   //   4. Resolve the promise from the event handlers; always destroySlots()
   //      in a finally.
-  // eslint-disable-next-line no-console
   console.warn('[gpt-provider] GPT rewarded ads are not configured yet.');
   return 'error';
 }

@@ -74,7 +74,6 @@ export function ReferencePhotoView(): React.ReactElement {
         const previewUrl = URL.createObjectURL(blob);
         setReferenceImage({ previewUrl, blob });
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.error('[reference-photo] resize failed', err);
         toast.error(t('processing'));
       } finally {

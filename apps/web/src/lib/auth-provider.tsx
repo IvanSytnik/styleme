@@ -40,15 +40,12 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }): React.ReactElement {
   const [session, setSession] = useState<Session | null>(null);
-  const [isReady, setIsReady] = useState(false);
+  // Without Supabase (dev fallback) there is no session to wait for.
+  const [isReady, setIsReady] = useState(!hasSupabase);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
-    if (!supabase) {
-      // No Supabase configured: we still mark ready so UI doesn't hang.
-      setIsReady(true);
-      return;
-    }
+    if (!supabase) return;
 
     let cancelled = false;
 
@@ -64,7 +61,6 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       const { data: anonData, error } = await supabase.auth.signInAnonymously();
       if (cancelled) return;
       if (error) {
-        // eslint-disable-next-line no-console
         console.error('[auth] anonymous sign-in failed', error);
       }
       setSession(anonData?.session ?? null);

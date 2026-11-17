@@ -53,9 +53,9 @@ export function CustomPromptView(): React.ReactElement {
   // sourced from our own JSON dictionaries, not user input.
   const placeholders = t.raw('placeholders') as string[];
   // Pick once per mount, not on every render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const placeholder = useMemo(
     () => placeholders[Math.floor(Math.random() * placeholders.length)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
