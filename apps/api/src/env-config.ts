@@ -132,6 +132,22 @@ export function parseEnv(raw: NodeJS.ProcessEnv, options: ParseEnvOptions = {}):
     );
   }
 
+  // A half-configured service is a misconfiguration, not "absent". Without this
+  // check, SUPABASE_URL without SUPABASE_ANON_KEY made the api crash at import
+  // inside createClient ("supabaseKey is required"), which E2E surfaced only as
+  // a webServer start-up timeout. Upstash would silently fall back to in-memory
+  // Redis instead, hiding that the configured database is not being used.
+  const pairs = [
+    ['SUPABASE_URL', env.SUPABASE_URL, 'SUPABASE_ANON_KEY', env.SUPABASE_ANON_KEY],
+    ['UPSTASH_REDIS_REST_URL', env.UPSTASH_REDIS_REST_URL, 'UPSTASH_REDIS_REST_TOKEN', env.UPSTASH_REDIS_REST_TOKEN],
+  ] as const;
+  for (const [aName, a, bName, b] of pairs) {
+    if (Boolean(a) !== Boolean(b)) {
+      const [setName, missingName] = a ? [aName, bName] : [bName, aName];
+      throw new Error(`[env] ${setName} is set but ${missingName} is missing — set both or neither.`);
+    }
+  }
+
   return {
     env,
     isProd,

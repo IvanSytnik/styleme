@@ -50,7 +50,16 @@ describe('production targets outside production', () => {
 
   it('accepts dev services', () => {
     expect(() =>
-      parseEnv({ ...base, SUPABASE_URL: DEV_SUPABASE, UPSTASH_REDIS_REST_URL: DEV_UPSTASH }, options),
+      parseEnv(
+        {
+          ...base,
+          SUPABASE_URL: DEV_SUPABASE,
+          SUPABASE_ANON_KEY: 'stub',
+          UPSTASH_REDIS_REST_URL: DEV_UPSTASH,
+          UPSTASH_REDIS_REST_TOKEN: 'stub',
+        },
+        options,
+      ),
     ).not.toThrow();
   });
 
@@ -89,6 +98,25 @@ describe('other policy', () => {
   it('production still requires Supabase and Upstash', () => {
     const { UPSTASH_REDIS_REST_TOKEN: _omit, ...partial } = fullProd;
     expect(() => parseEnv(partial, options)).toThrow(/Production requires: UPSTASH_REDIS_REST_TOKEN/);
+  });
+
+  it.each([
+    [{ SUPABASE_URL: DEV_SUPABASE }, /SUPABASE_URL is set but SUPABASE_ANON_KEY is missing/],
+    [{ SUPABASE_URL: DEV_SUPABASE, SUPABASE_ANON_KEY: '' }, /SUPABASE_ANON_KEY is missing/],
+    [{ SUPABASE_ANON_KEY: 'stub' }, /SUPABASE_ANON_KEY is set but SUPABASE_URL is missing/],
+    [{ UPSTASH_REDIS_REST_URL: DEV_UPSTASH }, /UPSTASH_REDIS_REST_TOKEN is missing/],
+    [{ UPSTASH_REDIS_REST_TOKEN: 'stub' }, /UPSTASH_REDIS_REST_URL is missing/],
+  ])('refuses a half-configured service: %o', (partial, message) => {
+    expect(() => parseEnv({ ...base, NODE_ENV: 'test', ...partial }, options)).toThrow(message);
+  });
+
+  it('treats both halves empty as absent (dev fallbacks engage)', () => {
+    const loaded = parseEnv(
+      { ...base, NODE_ENV: 'test', SUPABASE_URL: '', SUPABASE_ANON_KEY: '', UPSTASH_REDIS_REST_URL: '' },
+      options,
+    );
+    expect(loaded.hasSupabase).toBe(false);
+    expect(loaded.hasUpstash).toBe(false);
   });
 
   it('rejects a malformed configuration', () => {
