@@ -248,6 +248,10 @@
     "AD_CAP_REACHED": {
       "title": "Tageslimit für Werbung erreicht",
       "body": "Sie haben heute die maximale Anzahl an Werbungen angesehen. Kommen Sie morgen für mehr wieder!"
+    },
+    "boundary": {
+      "body": "Diese Ansicht funktioniert wegen eines unerwarteten Fehlers nicht mehr.",
+      "retry": "Erneut versuchen"
     }
   },
   "header": {

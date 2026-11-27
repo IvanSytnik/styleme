@@ -1,3 +1,4 @@
+import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
@@ -20,4 +21,24 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
 };
 
-export default withNextIntl(nextConfig);
+// Wave E. Build-time only: injects the release and, when SENTRY_AUTH_TOKEN is
+// set (Vercel production), uploads source maps so minified stack traces are
+// readable. Without the token nothing is uploaded and the build still works.
+// SENTRY_ORG / SENTRY_PROJECT are read from the environment by the plugin.
+const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default withSentryConfig(withNextIntl(nextConfig), {
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sourcemaps: { disable: !hasSentryAuthToken },
+  telemetry: false,
+  silent: !process.env.CI,
+  // Tracing and Session Replay are not used (lib/sentry-config.ts); drop
+  // their code from the client bundle.
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayShadowDom: true,
+    excludeReplayIframe: true,
+    excludeReplayWorker: true,
+  },
+});

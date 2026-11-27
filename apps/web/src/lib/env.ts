@@ -18,6 +18,14 @@ const publicEnvSchema = z.object({
    *            dev modal).
    */
   NEXT_PUBLIC_AD_PROVIDER: z.enum(['dev', 'gpt', 'off']).default('dev'),
+  /**
+   * Wave E: Sentry error reporting. Optional; absent means reporting is off
+   * (dev, E2E). Empty string reads as absent — Vercel and CI substitute ''
+   * for an unset variable. Use the web project's DSN, not the api one.
+   */
+  NEXT_PUBLIC_SENTRY_DSN: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  /** Defaults to NODE_ENV. Set per Vercel environment (production / preview). */
+  NEXT_PUBLIC_SENTRY_ENVIRONMENT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
 });
 
 export const publicEnv = publicEnvSchema.parse({
@@ -25,7 +33,11 @@ export const publicEnv = publicEnvSchema.parse({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   NEXT_PUBLIC_AD_PROVIDER: process.env.NEXT_PUBLIC_AD_PROVIDER,
+  NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
 });
+
+export const sentryEnvironment = publicEnv.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? process.env.NODE_ENV;
 
 export const hasSupabase = Boolean(
   publicEnv.NEXT_PUBLIC_SUPABASE_URL && publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY,

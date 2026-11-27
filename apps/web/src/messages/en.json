@@ -248,6 +248,10 @@
     "AD_CAP_REACHED": {
       "title": "Daily ad limit reached",
       "body": "You've watched the maximum number of ads for today. Come back tomorrow for more!"
+    },
+    "boundary": {
+      "body": "This screen stopped working because of an unexpected error.",
+      "retry": "Try again"
     }
   },
   "header": {
