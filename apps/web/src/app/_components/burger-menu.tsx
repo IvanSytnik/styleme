@@ -1,29 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 
 import { ThemeSwitcher } from '@/features/theme/components/theme-switcher';
 import { LanguageSwitcher } from '@/features/theme/components/language-switcher';
 import { WatchAdButton } from '@/features/rewards/components/watch-ad-button';
+import { useIsClient } from '@/lib/use-is-client';
 
 import styles from './burger-menu.module.css';
 
 const DESKTOP_MEDIA_QUERY = '(min-width: 641px)';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * SSR mount guard for the portal (Lesson 13), as a store rather than a
- * setState-in-effect: `false` on the server snapshot, `true` on the client,
- * with a no-op subscribe since the value never changes after hydration.
- * Avoids the cascading render `react-hooks/set-state-in-effect` flags.
- */
-const NOOP_UNSUBSCRIBE = (): void => {};
-const subscribeNever = (): (() => void) => NOOP_UNSUBSCRIBE;
-const getMountedSnapshot = (): boolean => true;
-const getMountedServerSnapshot = (): boolean => false;
 
 interface Props {
   showHistoryButton: boolean;
@@ -61,7 +51,7 @@ export function BurgerMenu({
 }: Props): React.ReactElement {
   const t = useTranslations('header');
   const [open, setOpen] = useState(false);
-  const mounted = useSyncExternalStore(subscribeNever, getMountedSnapshot, getMountedServerSnapshot);
+  const mounted = useIsClient();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 

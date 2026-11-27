@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 
+import { useIsClient } from '@/lib/use-is-client';
+
 import styles from './dev-ad-modal.module.css';
 
 interface Props {
@@ -39,12 +41,11 @@ interface Props {
 export function DevAdModal({ minWatchSeconds, onComplete, onDismiss }: Props): React.ReactElement | null {
   const t = useTranslations('rewards.devModal');
   const [remaining, setRemaining] = useState(minWatchSeconds);
-  const [mounted, setMounted] = useState(false);
   const done = remaining <= 0;
   const dialogRef = useRef<HTMLDivElement>(null);
 
   // Portals need a client-side document; guard SSR.
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   useEffect(() => {
     const id = setInterval(() => {

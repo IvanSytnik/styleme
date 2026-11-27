@@ -2,7 +2,7 @@
 
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useIsClient } from '@/lib/use-is-client';
 
 import styles from './theme-switcher.module.css';
 
@@ -20,9 +20,7 @@ type Mode = 'light' | 'dark' | 'system';
 export function ThemeSwitcher(): React.ReactElement | null {
   const t = useTranslations('theme');
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   // Reserve space pre-mount to avoid layout shift, but render nothing visible.
   if (!mounted) {
