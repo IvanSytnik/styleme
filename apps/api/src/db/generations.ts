@@ -12,11 +12,12 @@
  * Day 5 (ADR-008): list + softDelete added; insert now carries `mode`
  * and `customPrompt` for deterministic regenerate flow.
  * Day 8 (ADR-011): cursor codec extracted to lib/cursor.ts for testing.
+ * ADR-010 seam 1: every row carries its catalog `domain`.
  */
 
 import { randomUUID } from 'node:crypto';
 
-import type { Generation, GenerationMode } from '@styleme/shared';
+import type { CatalogDomain, Generation, GenerationMode } from '@styleme/shared';
 
 import { decodeCursor, encodeCursor } from '../lib/cursor';
 import { supabaseAdmin } from '../lib/supabase';
@@ -28,6 +29,7 @@ import { logger } from '../logger';
 
 export interface InsertGenerationInput {
   userId: string;
+  domain: CatalogDomain;
   mode: GenerationMode;
   styleId: number | null;
   styleName: string;
@@ -51,6 +53,7 @@ export async function insertGeneration(input: InsertGenerationInput): Promise<st
   const { error } = await supabaseAdmin.from('generations').insert({
     id,
     user_id: input.userId,
+    domain: input.domain,
     mode: input.mode,
     style_id: input.styleId,
     style_name: input.styleName,
@@ -73,6 +76,7 @@ export async function insertGeneration(input: InsertGenerationInput): Promise<st
 interface GenerationRow {
   id: string;
   user_id: string;
+  domain: CatalogDomain;
   mode: GenerationMode;
   style_id: number | null;
   style_name: string;
@@ -87,6 +91,7 @@ function rowToGeneration(row: GenerationRow): Generation {
   return {
     id: row.id,
     userId: row.user_id,
+    domain: row.domain,
     mode: row.mode,
     styleId: row.style_id,
     styleName: row.style_name,

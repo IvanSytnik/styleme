@@ -29,6 +29,9 @@
  * ReDoS-class advisories). fileFilter now throws a typed UnsupportedMimeError
  * so the error handler can map it (and MulterError size limits) to stable
  * envelope codes instead of a generic 500.
+ * ADR-010 seam 1: every generation row records its catalog `domain`. These
+ * routes serve the hairstyle catalog only; a second domain passes its own
+ * value through RunTransformArgs.domain.
  */
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
@@ -46,6 +49,7 @@ import {
   transformByStyleIdSchema,
   transformCustomSchema,
   type ApiResponse,
+  type CatalogDomain,
   type GenerationMode,
   type TransformResult,
 } from '@styleme/shared';
@@ -71,6 +75,9 @@ export const transformRouter = Router();
 
 // nano-banana cost ~$0.039 per call = 39 tenths of a cent. Stored for billing.
 const COST_CENTS_PER_GENERATION = 4;
+
+/** Catalog domain of every route in this file (ADR-010 seam 1). */
+const TRANSFORM_DOMAIN: CatalogDomain = 'hairstyle';
 
 const replicate = new Replicate({ auth: env.REPLICATE_API_TOKEN });
 
@@ -148,6 +155,7 @@ interface RunTransformArgs {
   imageBuffer: Buffer;
   refBuffer?: Buffer;
   prompt: string;
+  domain: CatalogDomain;
   /** Day 5: recorded on the row so Regenerate can reconstruct the pipeline. */
   mode: GenerationMode;
   styleId: number | null;
@@ -201,6 +209,7 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
   // 5. Record to DB (best-effort)
   const generationId = await insertGeneration({
     userId: args.userId,
+    domain: args.domain,
     mode: args.mode,
     styleId: args.styleId,
     styleName: args.styleName,
@@ -244,7 +253,7 @@ transformRouter.post(
       if (!HAIRSTYLES_UI_BY_ID.has(styleId)) {
         throw new HttpError(500, ERROR_CODES.INTERNAL_ERROR, 'Style id missing from UI catalog');
       }
-      const prompt = getPrompt('hairstyle', styleId);
+      const prompt = getPrompt(TRANSFORM_DOMAIN, styleId);
       if (!prompt) {
         throw new HttpError(500, ERROR_CODES.INTERNAL_ERROR, 'Prompt not found');
       }
@@ -253,6 +262,7 @@ transformRouter.post(
         userId: req.user!.id,
         imageBuffer: req.file.buffer,
         prompt,
+        domain: TRANSFORM_DOMAIN,
         mode: 'preset',
         styleId,
         styleName,
@@ -286,6 +296,7 @@ transformRouter.post(
         userId: req.user!.id,
         imageBuffer: req.file.buffer,
         prompt,
+        domain: TRANSFORM_DOMAIN,
         mode: 'custom',
         styleId: null,
         styleName: hairstyle,
@@ -325,6 +336,7 @@ transformRouter.post(
         imageBuffer: main.buffer,
         refBuffer: reference.buffer,
         prompt,
+        domain: TRANSFORM_DOMAIN,
         mode: 'reference',
         styleId: null,
         // Debug label only — UI shows a translated generic label instead.

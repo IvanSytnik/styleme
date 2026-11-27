@@ -2,6 +2,8 @@
  * Shared API contracts between web and api apps.
  */
 
+import type { CatalogDomain } from '../constants/domains';
+
 export type Gender = 'male' | 'female';
 export type TabType = 'female' | 'male' | 'reference';
 export type Screen = 'upload' | 'select' | 'processing' | 'result';
@@ -82,6 +84,8 @@ export type GenerationMode = 'preset' | 'custom' | 'reference';
 export interface Generation {
   id: string;
   userId: string;
+  /** Catalog domain the generation belongs to (ADR-010 seam 1). */
+  domain: CatalogDomain;
   mode: GenerationMode;
   styleId: number | null;
   /**
