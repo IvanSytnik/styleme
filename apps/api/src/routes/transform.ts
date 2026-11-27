@@ -196,8 +196,14 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     resultUrl = extractResultUrl(output);
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    logger.error({ err, userId: args.userId }, '[transform] upstream failed');
-    throw new HttpError(502, ERROR_CODES.UPSTREAM_FAILED, 'Image generation failed upstream');
+    // Logged (and reported) once, by the error handler, with err as cause.
+    throw new HttpError(
+      502,
+      ERROR_CODES.UPSTREAM_FAILED,
+      'Image generation failed upstream',
+      undefined,
+      err,
+    );
   }
 
   // 4. Consume credit

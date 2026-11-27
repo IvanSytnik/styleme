@@ -9,6 +9,10 @@
  * UnsupportedMimeError are now mapped to stable envelope codes instead of
  * falling through to a generic 500. Previously an oversized upload or a
  * bad MIME returned 500 INTERNAL_ERROR with no actionable client code.
+ *
+ * Wave E: every 5xx is logged at error level here, and only here, so each one
+ * becomes exactly one Sentry event (instrument.ts). Throw sites that wrap a
+ * lower-level failure pass it as `cause` instead of logging it themselves.
  */
 import type { ErrorRequestHandler } from 'express';
 import { MulterError } from 'multer';
@@ -22,8 +26,10 @@ export class HttpError extends Error {
     public readonly code: string,
     message: string,
     public readonly details?: Record<string, unknown>,
+    /** The underlying failure, for logs and Sentry only — never sent to the client. */
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, cause === undefined ? undefined : { cause });
     this.name = 'HttpError';
   }
 }
@@ -83,6 +89,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   if (err instanceof HttpError) {
+    if (err.status >= 500) {
+      logger.error(
+        { err, reqId: req.id, userId: req.user?.id, path: req.path, method: req.method, code: err.code },
+        '[errorHandler] server error',
+      );
+    }
     const apiError: ApiError = {
       code: err.code,
       message: err.message,
@@ -124,7 +136,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
   // Unknown / unexpected error: log full details, return generic to client.
   logger.error(
-    { err, reqId: req.id, path: req.path, method: req.method },
+    { err, reqId: req.id, userId: req.user?.id, path: req.path, method: req.method },
     '[errorHandler] unhandled',
   );
   const message = isProd ? 'Internal server error' : (err as Error).message ?? 'Internal server error';

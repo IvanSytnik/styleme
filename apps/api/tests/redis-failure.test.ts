@@ -163,6 +163,20 @@ describe('Redis down: transform routes fail closed', () => {
     },
   );
 
+  it('logs the failure exactly once at error level, with the Redis error as cause', async () => {
+    // One error line per failure is one Sentry event per failure (instrument.ts).
+    const error = vi.spyOn(logger, 'error');
+
+    const res = await call('POST', '/api/transform');
+
+    expect(res.status).toBe(503);
+    expect(error).toHaveBeenCalledTimes(1);
+    const [obj] = error.mock.calls[0] as unknown as [{ err: Error; reqId: string }];
+    expect(obj.reqId).toBe(res.headers.get('x-request-id'));
+    expect(obj.err.cause).toBeInstanceOf(Error);
+    expect((obj.err.cause as Error).message).toBe('stub: Upstash unreachable');
+  });
+
   it('still fails closed when only the per-user limiter fails', async () => {
     stubs.redis.incr.mockResolvedValueOnce(1);
     stubs.redis.expire.mockResolvedValueOnce(1);

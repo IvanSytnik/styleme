@@ -66,6 +66,14 @@ const envSchema = z.object({
   UPSTASH_REDIS_REST_URL: optionalEnv(z.string().url()),
   UPSTASH_REDIS_REST_TOKEN: optionalEnv(z.string()),
 
+  /**
+   * Sentry error reporting. Optional everywhere, including production: an
+   * absent DSN disables reporting (see instrument.ts) rather than blocking a
+   * deploy. SENTRY_ENVIRONMENT defaults to NODE_ENV.
+   */
+  SENTRY_DSN: optionalEnv(z.string().url()),
+  SENTRY_ENVIRONMENT: optionalEnv(z.string()),
+
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 

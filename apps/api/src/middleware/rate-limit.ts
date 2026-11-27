@@ -77,12 +77,14 @@ export async function transformRateLimit(req: Request, res: Response, next: Next
     try {
       result = await rateLimitTransformByUser(req.user.id);
     } catch (err) {
-      logger.error({ err, reqId: req.id }, '[rate-limit] Redis failed, transform rejected (fail closed)');
+      // Fail closed. Logged (and reported) once, by the error handler.
       next(
         new HttpError(
           503,
           ERROR_CODES.SERVICE_UNAVAILABLE,
           'Service temporarily unavailable. Please try again shortly.',
+          undefined,
+          err,
         ),
       );
       return;

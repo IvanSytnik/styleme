@@ -150,8 +150,8 @@ export async function listGenerations(
   const { data, error } = await query;
 
   if (error) {
-    logger.error({ err: error, userId: input.userId }, '[generations] list failed');
-    throw new Error('Failed to load generations');
+    // Logged (and reported) once, by the error handler.
+    throw new Error('Failed to load generations', { cause: error });
   }
 
   const rows = (data ?? []) as GenerationRow[];
@@ -194,8 +194,7 @@ export async function softDeleteGeneration(
     .select('id');
 
   if (error) {
-    logger.error({ err: error, userId, id }, '[generations] delete failed');
-    throw new Error('Failed to delete generation');
+    throw new Error('Failed to delete generation', { cause: error });
   }
 
   return (data ?? []).length > 0;
