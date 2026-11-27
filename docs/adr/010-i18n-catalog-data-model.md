@@ -66,7 +66,9 @@ export function getPrompt(domain: 'hairstyle', presetId: number): string | undef
 ```
 Internally the same `Map<number, string>`. `domain` is validated but
 only `'hairstyle'` exists until the Day 9 seam-1 `domain` column
-migration — this fixes the signature now so Day 9 never has to touch
+migration (delivered 2026-11-27: `generations.domain` +
+`CATALOG_DOMAINS` in `@styleme/shared`, migration
+`20261127000000_generation_domain.sql`) — this fixes the signature now so Day 9 never has to touch
 `transform.ts` for this reason again. Old `getPromptById(id)` kept as a
 deprecated alias (removal targeted Day 8) as a safety net, since the
 codebase could not be exhaustively grepped for this pack.
