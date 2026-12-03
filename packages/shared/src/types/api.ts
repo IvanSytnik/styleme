@@ -21,6 +21,7 @@ export interface ApiError {
 }
 
 export interface TransformResult {
+  /** Signed URL to the stored result, or the upstream URL if storing failed. */
   resultImage: string;
   /**
    * Day 7 (ADR-010 / D3): DEPRECATED as UI display text. This is the
@@ -97,7 +98,13 @@ export interface Generation {
   styleName: string;
   /** Present iff mode === 'custom'. */
   customPrompt: string | null;
-  resultUrl: string;
+  /**
+   * M1-07: a short-lived signed URL (LIMITS.RESULT_SIGNED_URL_TTL_SECONDS)
+   * to the stored result. `null` when the image is no longer available: a
+   * legacy row that only had Replicate's ~1 h delivery URL, or a result that
+   * could not be copied into Storage. Refetch the list for fresh URLs.
+   */
+  resultUrl: string | null;
   costCents: number;
   createdAt: string;
   deletedAt: string | null;

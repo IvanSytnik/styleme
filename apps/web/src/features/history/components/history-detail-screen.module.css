@@ -86,12 +86,21 @@
 
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  /* 2 or 3 buttons: Share only appears where files can be shared. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 0.5rem;
+}
+
+.actionError {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--danger, #dc2626);
 }
 
 @media (max-width: 480px) {
   .actions {
+    grid-auto-flow: row;
     grid-template-columns: 1fr;
   }
 }

@@ -42,13 +42,23 @@ export const LIMITS = {
    */
   UPSTREAM_DEADLINE_MS: 90_000,
   /**
-   * Client-side ceiling on a transform request. Must exceed
-   * UPSTREAM_DEADLINE_MS by enough to cover an API cold start (~45 s on the
-   * Render free tier), upload and the DB write, so that in practice the
-   * server's 504 arrives first and this only fires when the API itself is
-   * unreachable or stalled.
+   * Server-side budget for copying a result into Storage (download from
+   * Replicate, re-encode, upload). On expiry the result is still returned,
+   * by its upstream URL, and the row is saved without a storage path.
    */
-  TRANSFORM_CLIENT_TIMEOUT_MS: 150_000,
+  PERSIST_RESULT_TIMEOUT_MS: 15_000,
+  /** Largest generated image the API will copy into Storage (= bucket limit). */
+  MAX_RESULT_BYTES: 20 * 1024 * 1024,
+  /** Lifetime of the signed URLs the API hands out for stored results. */
+  RESULT_SIGNED_URL_TTL_SECONDS: 60 * 60,
+  /**
+   * Client-side ceiling on a transform request. Must exceed
+   * UPSTREAM_DEADLINE_MS + PERSIST_RESULT_TIMEOUT_MS by enough to cover an
+   * API cold start (~45 s on the Render free tier), upload and the DB write,
+   * so that in practice the server answers first and this only fires when
+   * the API itself is unreachable or stalled.
+   */
+  TRANSFORM_CLIENT_TIMEOUT_MS: 170_000,
 } as const;
 
 export const QUOTA = {

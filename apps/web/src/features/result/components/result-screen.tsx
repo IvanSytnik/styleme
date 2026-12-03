@@ -4,8 +4,16 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { useAppStore } from '@/lib/app-store';
+import {
+  fetchResultBlob,
+  resultFileName,
+  saveBlob,
+  toShareFile,
+  useCanShareFiles,
+} from '@/lib/result-image';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
 
+import { ResultImage } from './result-image';
 import styles from './result-screen.module.css';
 
 /**
@@ -18,6 +26,11 @@ import styles from './result-screen.module.css';
  * ProcessingScreen used to kick off this same generation. These fields
  * survive the processing → result transition (only `reset()` clears
  * them, and reset() is only called by explicit user actions below).
+ *
+ * M1-08: download checks that it really got an image and reports failure
+ * instead of saving an error body; Share is offered only where the browser
+ * can share the file (the old desktop fallback copied a link to a private
+ * photo that expires within the hour); a failed image shows a placeholder.
  */
 export function ResultScreen(): React.ReactElement {
   const t = useTranslations('result');
@@ -31,50 +44,39 @@ export function ResultScreen(): React.ReactElement {
 
   const styleName = useStyleDisplayName({ mode, styleId, customPrompt });
 
-  const [shareState, setShareState] = useState<'idle' | 'sharing' | 'copied'>('idle');
+  const canShareFiles = useCanShareFiles();
+  const [sharing, setSharing] = useState(false);
+  const [imageUnavailable, setImageUnavailable] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleDownload(): Promise<void> {
     if (!resultUrl) return;
+    setActionError(null);
     try {
-      const res = await fetch(resultUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `styleme-${(styleName ?? 'result').replace(/\s+/g, '-').toLowerCase()}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(await fetchResultBlob(resultUrl), resultFileName(styleName ?? 'result'));
     } catch {
-      // Fallback: open in new tab
-      window.open(resultUrl, '_blank', 'noopener');
+      setActionError(t('downloadFailed'));
     }
   }
 
   async function handleShare(): Promise<void> {
     if (!resultUrl) return;
-    setShareState('sharing');
+    setActionError(null);
+    setSharing(true);
     try {
-      const res = await fetch(resultUrl);
-      const blob = await res.blob();
-      const file = new File([blob], 'styleme-result.jpg', { type: blob.type || 'image/jpeg' });
-
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: t('shareTitle'),
-          text: styleName ? t('shareTextWithStyle', { styleName }) : t('shareTextGeneric'),
-        });
-        setShareState('idle');
-        return;
+      const file = toShareFile(await fetchResultBlob(resultUrl));
+      await navigator.share({
+        files: [file],
+        title: t('shareTitle'),
+        text: styleName ? t('shareTextWithStyle', { styleName }) : t('shareTextGeneric'),
+      });
+    } catch (err) {
+      // The user closing the share sheet is not an error.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setActionError(t('shareFailed'));
       }
-      // Fallback: copy result URL
-      await navigator.clipboard.writeText(resultUrl);
-      setShareState('copied');
-      setTimeout(() => setShareState('idle'), 2000);
-    } catch {
-      setShareState('idle');
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -102,19 +104,41 @@ export function ResultScreen(): React.ReactElement {
           <figcaption className={styles.caption}>{t('before')}</figcaption>
         </figure>
         <figure className={styles.figure}>
-          <img src={resultUrl} alt={t('afterAlt')} />
+          <ResultImage
+            src={resultUrl}
+            alt={t('afterAlt')}
+            unavailableText={t('imageUnavailable')}
+            onUnavailable={() => setImageUnavailable(true)}
+          />
           <figcaption className={`${styles.caption} ${styles.captionAfter}`}>{t('after')}</figcaption>
         </figure>
       </div>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.secondaryButton} onClick={handleShare}>
-          {shareState === 'copied' ? t('linkCopied') : shareState === 'sharing' ? t('sharing') : t('share')}
-        </button>
-        <button type="button" className={styles.primaryButton} onClick={handleDownload}>
+        {canShareFiles && (
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={handleShare}
+            disabled={sharing || imageUnavailable}
+          >
+            {sharing ? t('sharing') : t('share')}
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.primaryButton}
+          onClick={handleDownload}
+          disabled={imageUnavailable}
+        >
           {t('download')}
         </button>
       </div>
+      {actionError && (
+        <p className={styles.actionError} role="status">
+          {actionError}
+        </p>
+      )}
 
       <div className={styles.secondaryActions}>
         <button type="button" className={styles.linkButton} onClick={() => setScreen('catalog')}>

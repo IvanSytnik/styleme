@@ -189,12 +189,14 @@
     "before": "Before",
     "afterAlt": "After",
     "after": "After",
-    "linkCopied": "✓ Link copied",
     "sharing": "Sharing…",
     "share": "Share",
     "download": "Download ⬇",
     "tryAnotherStyle": "Try another style",
-    "useAnotherPhoto": "Use another photo"
+    "useAnotherPhoto": "Use another photo",
+    "imageUnavailable": "Couldn't load the image",
+    "downloadFailed": "Couldn't download the image. Please try again.",
+    "shareFailed": "Couldn't share the image. Please try again."
   },
   "errors": {
     "generic": {
@@ -325,7 +327,6 @@
     "download": "Download ⬇",
     "share": "Share",
     "sharing": "Sharing…",
-    "linkCopied": "✓ Link copied",
     "shareTitle": "My look with StyleMe",
     "shareText": "Tried \"{styleName}\" on StyleMe",
     "deleting": "Deleting…",
@@ -336,7 +337,10 @@
       "preset": "Preset",
       "custom": "Custom",
       "reference": "Reference"
-    }
+    },
+    "imageUnavailable": "Image no longer available",
+    "downloadFailed": "Couldn't download the image. Please try again.",
+    "shareFailed": "Couldn't share the image. Please try again."
   },
   "theme": {
     "ariaLabel": "Theme",

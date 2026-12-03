@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { Generation } from '@styleme/shared';
 
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
+import { ResultImage } from '@/features/result/components/result-image';
 
 import { relativeTime } from '../lib/relative-time';
 
@@ -31,6 +32,9 @@ interface Props {
  * (the same resolver shared by ProcessingScreen/ResultScreen), fed with
  * `Generation.mode` / `styleId` / `customPrompt` — all already present
  * on the row, no new API surface needed.
+ *
+ * M1-08: an expired image (resultUrl null, or a failed load) shows a
+ * placeholder instead of a broken glyph.
  */
 export function HistoryCard({ generation: g, onOpen }: Props): React.ReactElement {
   const t = useTranslations('history');
@@ -46,13 +50,12 @@ export function HistoryCard({ generation: g, onOpen }: Props): React.ReactElemen
 
   return (
     <article className={styles.card}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <ResultImage
         src={g.resultUrl}
         alt=""
+        unavailableText={t('imageUnavailable')}
         className={styles.image}
         loading="lazy"
-        decoding="async"
       />
       <div className={styles.meta}>
         <span className={styles.name}>{label}</span>

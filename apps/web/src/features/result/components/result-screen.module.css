@@ -117,3 +117,10 @@
 }
 
 .linkButton:hover { color: var(--accent-strong); text-decoration: underline; }
+
+.actionError {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--danger, #dc2626);
+}

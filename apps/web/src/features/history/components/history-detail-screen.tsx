@@ -7,7 +7,15 @@ import type { Generation } from '@styleme/shared';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
 import { useAppStore } from '@/lib/app-store';
+import {
+  fetchResultBlob,
+  resultFileName,
+  saveBlob,
+  toShareFile,
+  useCanShareFiles,
+} from '@/lib/result-image';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
+import { ResultImage } from '@/features/result/components/result-image';
 
 import { useDeleteGeneration } from '../api/use-delete-generation';
 import type { GenerationListPage } from '@styleme/shared';
@@ -31,6 +39,10 @@ import styles from './history-detail-screen.module.css';
  * download filename). Fixed via `useStyleDisplayName`. Also: `mode`
  * badge and all button/status strings moved to i18n (`history.*`);
  * `relativeTime` now called with the active locale.
+ *
+ * M1-08: same download/share/placeholder rules as ResultScreen (see
+ * lib/result-image.ts). An expired image disables Download and Share;
+ * Regenerate and Delete still work.
  */
 export function HistoryDetailScreen(): React.ReactElement {
   const t = useTranslations('history');
@@ -55,7 +67,10 @@ export function HistoryDetailScreen(): React.ReactElement {
   const regenerate = useRegenerate();
   const del = useDeleteGeneration();
 
-  const [shareState, setShareState] = useState<'idle' | 'sharing' | 'copied'>('idle');
+  const canShareFiles = useCanShareFiles();
+  const [sharing, setSharing] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Hooks must run unconditionally — call before the `!generation` early
@@ -72,48 +87,37 @@ export function HistoryDetailScreen(): React.ReactElement {
     setScreen('history');
   }
 
+  const resultUrl = generation?.resultUrl ?? null;
+  const imageAvailable = resultUrl !== null && !imageFailed;
+
   async function handleDownload(): Promise<void> {
-    if (!generation) return;
+    if (!resultUrl) return;
+    setActionError(null);
     try {
-      const res = await fetch(generation.resultUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `styleme-${displayName.replace(/\s+/g, '-').toLowerCase()}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(await fetchResultBlob(resultUrl), resultFileName(displayName));
     } catch {
-      window.open(generation.resultUrl, '_blank', 'noopener');
+      setActionError(t('downloadFailed'));
     }
   }
 
   async function handleShare(): Promise<void> {
-    if (!generation) return;
-    setShareState('sharing');
+    if (!resultUrl) return;
+    setActionError(null);
+    setSharing(true);
     try {
-      const res = await fetch(generation.resultUrl);
-      const blob = await res.blob();
-      const file = new File([blob], 'styleme-result.jpg', {
-        type: blob.type || 'image/jpeg',
+      const file = toShareFile(await fetchResultBlob(resultUrl));
+      await navigator.share({
+        files: [file],
+        title: t('shareTitle'),
+        text: t('shareText', { styleName: displayName }),
       });
-
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: t('shareTitle'),
-          text: t('shareText', { styleName: displayName }),
-        });
-        setShareState('idle');
-        return;
+    } catch (err) {
+      // The user closing the share sheet is not an error.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setActionError(t('shareFailed'));
       }
-      await navigator.clipboard.writeText(generation.resultUrl);
-      setShareState('copied');
-      setTimeout(() => setShareState('idle'), 2000);
-    } catch {
-      setShareState('idle');
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -160,11 +164,12 @@ export function HistoryDetailScreen(): React.ReactElement {
       </header>
 
       <div className={styles.imageWrap}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <ResultImage
           src={generation.resultUrl}
           alt={displayName}
+          unavailableText={t('imageUnavailable')}
           className={styles.image}
+          onUnavailable={() => setImageFailed(true)}
         />
       </div>
 
@@ -180,21 +185,26 @@ export function HistoryDetailScreen(): React.ReactElement {
           type="button"
           className={styles.secondaryButton}
           onClick={handleDownload}
+          disabled={!imageAvailable}
         >
           {t('download')}
         </button>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          onClick={handleShare}
-        >
-          {shareState === 'copied'
-            ? t('linkCopied')
-            : shareState === 'sharing'
-              ? t('sharing')
-              : t('share')}
-        </button>
+        {canShareFiles && (
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={handleShare}
+            disabled={!imageAvailable || sharing}
+          >
+            {sharing ? t('sharing') : t('share')}
+          </button>
+        )}
       </div>
+      {actionError && (
+        <p className={styles.actionError} role="status">
+          {actionError}
+        </p>
+      )}
 
       <div className={styles.dangerZone}>
         <button

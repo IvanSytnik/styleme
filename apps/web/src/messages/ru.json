@@ -189,12 +189,14 @@
     "before": "До",
     "afterAlt": "После",
     "after": "После",
-    "linkCopied": "✓ Ссылка скопирована",
     "sharing": "Делимся…",
     "share": "Поделиться",
     "download": "Скачать ⬇",
     "tryAnotherStyle": "Попробовать другой стиль",
-    "useAnotherPhoto": "Использовать другое фото"
+    "useAnotherPhoto": "Использовать другое фото",
+    "imageUnavailable": "Не удалось показать изображение",
+    "downloadFailed": "Не удалось скачать изображение. Попробуйте ещё раз.",
+    "shareFailed": "Не удалось поделиться изображением. Попробуйте ещё раз."
   },
   "errors": {
     "generic": {
@@ -325,7 +327,6 @@
     "download": "Скачать ⬇",
     "share": "Поделиться",
     "sharing": "Делимся…",
-    "linkCopied": "✓ Ссылка скопирована",
     "shareTitle": "Мой образ со StyleMe",
     "shareText": "Примерил(а) «{styleName}» в StyleMe",
     "deleting": "Удаляем…",
@@ -336,7 +337,10 @@
       "preset": "Готовый",
       "custom": "Свой",
       "reference": "Референс"
-    }
+    },
+    "imageUnavailable": "Изображение больше недоступно",
+    "downloadFailed": "Не удалось скачать изображение. Попробуйте ещё раз.",
+    "shareFailed": "Не удалось поделиться изображением. Попробуйте ещё раз."
   },
   "theme": {
     "ariaLabel": "Тема",

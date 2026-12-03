@@ -189,12 +189,14 @@
     "before": "Vorher",
     "afterAlt": "Nachher",
     "after": "Nachher",
-    "linkCopied": "✓ Link kopiert",
     "sharing": "Wird geteilt…",
     "share": "Teilen",
     "download": "Herunterladen ⬇",
     "tryAnotherStyle": "Anderen Stil ausprobieren",
-    "useAnotherPhoto": "Anderes Foto verwenden"
+    "useAnotherPhoto": "Anderes Foto verwenden",
+    "imageUnavailable": "Das Bild konnte nicht geladen werden",
+    "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
+    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut."
   },
   "errors": {
     "generic": {
@@ -325,7 +327,6 @@
     "download": "Herunterladen ⬇",
     "share": "Teilen",
     "sharing": "Wird geteilt…",
-    "linkCopied": "✓ Link kopiert",
     "shareTitle": "Mein Look mit StyleMe",
     "shareText": "„{styleName}“ mit StyleMe ausprobiert",
     "deleting": "Wird gelöscht…",
@@ -336,7 +337,10 @@
       "preset": "Vorlage",
       "custom": "Individuell",
       "reference": "Referenz"
-    }
+    },
+    "imageUnavailable": "Bild nicht mehr verfügbar",
+    "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
+    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut."
   },
   "theme": {
     "ariaLabel": "Design",
