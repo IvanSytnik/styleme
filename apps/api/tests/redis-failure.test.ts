@@ -62,6 +62,7 @@ import { createApp } from '../src/app';
 import { createUnhandledRejectionHandler, installProcessGuards } from '../src/lib/process-guards';
 import { logger } from '../src/logger';
 import { optionalAuth } from '../src/middleware/auth';
+import { SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../src/middleware/error-handler';
 import { ipRateLimit, transformRateLimit } from '../src/middleware/rate-limit';
 
 /** A broken handler never responds; fail fast instead of at the 30 s default. */
@@ -155,6 +156,7 @@ describe('Redis down: transform routes fail closed', () => {
       const res = await call('POST', path);
 
       expect(res.status).toBe(503);
+      expect(res.headers.get('retry-after')).toBe(String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
       expect(await res.json()).toMatchObject({
         success: false,
         error: { code: 'SERVICE_UNAVAILABLE' },

@@ -24,6 +24,13 @@ import { ERROR_CODES, type ApiError, type ApiResponse, type ErrorCode } from '@s
 import { isProd } from '../env';
 import { logger } from '../logger';
 
+/**
+ * Retry-After sent with every 503 (M1-04). 503s mean a dependency we must
+ * not run without (Redis) is failing; a short hint keeps well-behaved
+ * clients from hammering it.
+ */
+export const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -135,6 +142,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         { err, reqId: req.id, userId: req.user?.id, path: req.path, method: req.method, code: err.code },
         '[errorHandler] server error',
       );
+    }
+    if (err.status === 503) {
+      res.setHeader('Retry-After', String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
     }
     const apiError: ApiError = {
       code: err.code,
