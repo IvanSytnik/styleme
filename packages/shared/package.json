@@ -21,8 +21,12 @@
   },
   "typesVersions": {
     "*": {
-      "hairstyles/prompts": ["dist/hairstyles/prompts.d.ts"],
-      "env-guard": ["dist/env-guard.d.ts"]
+      "hairstyles/prompts": [
+        "dist/hairstyles/prompts.d.ts"
+      ],
+      "env-guard": [
+        "dist/env-guard.d.ts"
+      ]
     }
   },
   "files": [
@@ -41,6 +45,6 @@
   },
   "devDependencies": {
     "typescript": "^5.3.3",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }
