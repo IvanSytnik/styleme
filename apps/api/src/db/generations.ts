@@ -13,13 +13,16 @@
  * and `customPrompt` for deterministic regenerate flow.
  * Day 8 (ADR-011): cursor codec extracted to lib/cursor.ts for testing.
  * ADR-010 seam 1: every row carries its catalog `domain`.
+ * M1-07: rows record `result_path` (private Storage); the list answers with
+ * signed URLs, or null for images that are gone (lib/result-storage.ts).
+ * The caller now supplies the id, because the Storage object is named
+ * after it before the row exists.
  */
-
-import { randomUUID } from 'node:crypto';
 
 import type { CatalogDomain, Generation, GenerationMode } from '@styleme/shared';
 
 import { decodeCursor, encodeCursor } from '../lib/cursor';
+import { resolveResultUrls } from '../lib/result-storage';
 import { supabaseAdmin } from '../lib/supabase';
 import { logger } from '../logger';
 
@@ -28,6 +31,7 @@ import { logger } from '../logger';
 // ============================================================================
 
 export interface InsertGenerationInput {
+  id: string;
   userId: string;
   domain: CatalogDomain;
   mode: GenerationMode;
@@ -35,19 +39,24 @@ export interface InsertGenerationInput {
   styleName: string;
   /** Required iff mode === 'custom'; ignored otherwise. */
   customPrompt: string | null;
+  /** Upstream (Replicate) URL — kept for debugging; it expires in ~1 h. */
   resultUrl: string;
+  /** Storage object path, or null if the result could not be stored. */
+  resultPath: string | null;
   costCents: number;
 }
 
-export async function insertGeneration(input: InsertGenerationInput): Promise<string> {
-  // Generate id client-side so we can return it even if the insert fails
-  // (we still surface the result to the user — losing a history row is
-  // not worth failing the whole transform on).
-  const id = randomUUID();
+/**
+ * Best effort: a failed insert is logged, never thrown. We still surface the
+ * result to the user — losing a history row is not worth failing the whole
+ * transform on.
+ */
+export async function insertGeneration(input: InsertGenerationInput): Promise<void> {
+  const { id } = input;
 
   if (!supabaseAdmin) {
     logger.warn({ id }, '[generations] Supabase not configured — skipping persistence');
-    return id;
+    return;
   }
 
   const { error } = await supabaseAdmin.from('generations').insert({
@@ -59,14 +68,13 @@ export async function insertGeneration(input: InsertGenerationInput): Promise<st
     style_name: input.styleName,
     custom_prompt: input.mode === 'custom' ? input.customPrompt : null,
     result_url: input.resultUrl,
+    result_path: input.resultPath,
     cost_cents: input.costCents,
   });
 
   if (error) {
     logger.error({ err: error, id }, '[generations] insert failed (non-fatal)');
   }
-
-  return id;
 }
 
 // ============================================================================
@@ -82,12 +90,13 @@ interface GenerationRow {
   style_name: string;
   custom_prompt: string | null;
   result_url: string;
+  result_path: string | null;
   cost_cents: number;
   created_at: string;
   deleted_at: string | null;
 }
 
-function rowToGeneration(row: GenerationRow): Generation {
+function rowToGeneration(row: GenerationRow, resultUrl: string | null): Generation {
   return {
     id: row.id,
     userId: row.user_id,
@@ -96,7 +105,7 @@ function rowToGeneration(row: GenerationRow): Generation {
     styleId: row.style_id,
     styleName: row.style_name,
     customPrompt: row.custom_prompt,
-    resultUrl: row.result_url,
+    resultUrl,
     costCents: row.cost_cents,
     createdAt: row.created_at,
     deletedAt: row.deleted_at,
@@ -156,7 +165,9 @@ export async function listGenerations(
 
   const rows = (data ?? []) as GenerationRow[];
   const hasMore = rows.length > input.limit;
-  const items = rows.slice(0, input.limit).map(rowToGeneration);
+  const page = rows.slice(0, input.limit);
+  const resultUrls = await resolveResultUrls(page);
+  const items = page.map((row, i) => rowToGeneration(row, resultUrls[i] ?? null));
   const last = items[items.length - 1];
   const nextCursor = hasMore && last ? encodeCursor(last.createdAt, last.id) : null;
 

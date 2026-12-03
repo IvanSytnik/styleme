@@ -34,11 +34,14 @@
  * M1-04 (UX-01): the whole upstream call, retries included, runs under
  * LIMITS.UPSTREAM_DEADLINE_MS; on expiry it answers 504 and the prediction
  * is cancelled. Before this a stalled Replicate call hung forever.
+ * M1-07: each result is copied into private Storage and answered with a
+ * signed URL (lib/result-storage.ts); the upstream URL is the fallback.
  * ADR-010 seam 1: every generation row records its catalog `domain`. These
  * routes serve the hairstyle catalog only; a second domain passes its own
  * value through RunTransformArgs.domain.
  */
 
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
@@ -65,6 +68,7 @@ import { insertGeneration } from '../db/generations';
 import { env, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
 import { consumeOne, getBalance } from '../lib/quota';
+import { persistResult, signResultPaths } from '../lib/result-storage';
 import { runReplicateMock } from '../lib/replicate-mock';
 import {
   REPLICATE_MAX_ATTEMPTS,
@@ -228,8 +232,18 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     logger.warn({ userId: args.userId }, '[transform] consume race after upstream success');
   }
 
-  // 5. Record to DB (best-effort)
-  const generationId = await insertGeneration({
+  // 5. Copy the result into private Storage (best effort, bounded) — the
+  //    upstream URL dies in ~1 h. On failure the user still gets the image.
+  const generationId = randomUUID();
+  const resultPath = await persistResult({
+    userId: args.userId,
+    generationId,
+    sourceUrl: resultUrl,
+  });
+
+  // 6. Record to DB (best-effort)
+  await insertGeneration({
+    id: generationId,
     userId: args.userId,
     domain: args.domain,
     mode: args.mode,
@@ -237,13 +251,15 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     styleName: args.styleName,
     customPrompt: args.customPrompt,
     resultUrl,
+    resultPath,
     costCents: COST_CENTS_PER_GENERATION,
   });
 
   const balance = consume.ok ? consume.balance : await getBalance(args.userId);
+  const signed = resultPath ? await signResultPaths([resultPath]) : undefined;
 
   return {
-    resultImage: resultUrl,
+    resultImage: (resultPath && signed?.get(resultPath)) || resultUrl,
     style: args.styleName,
     processingTime: Date.now() - start,
     generationId,
