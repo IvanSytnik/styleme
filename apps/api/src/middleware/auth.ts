@@ -15,21 +15,59 @@
  * If Supabase is not configured (dev fallback), a deterministic dev user
  * id is derived from the request — so endpoints that need auth still
  * work locally without Supabase credentials.
+ *
+ * M1-04 (SEC-09):
+ *  - Both paths pin `aud` ('authenticated', which Supabase also issues to
+ *    anonymous sign-ins) and `iss` (`<SUPABASE_URL>/auth/v1`).
+ *  - When the JWKS cannot be fetched (timeout, network, non-200, garbage)
+ *    and no HS256 secret verifies the token either, requireAuth answers
+ *    503 SERVICE_UNAVAILABLE instead of 401. A 401 tells the web app the
+ *    session expired and to refresh, which cannot help during an outage.
  */
 
 import type { Request, Response, NextFunction } from 'express';
 import { createHash } from 'node:crypto';
 import {
   createRemoteJWKSet,
+  errors as joseErrors,
   jwtVerify,
   type JWTPayload,
   type JWTVerifyGetKey,
+  type JWTVerifyOptions,
 } from 'jose';
 
 import { ERROR_CODES } from '@styleme/shared';
 
 import { env, hasSupabase, isProd } from '../env';
 import { logger } from '../logger';
+import { HttpError } from './error-handler';
+
+/** Supabase puts every signed-in user, anonymous ones included, in this audience. */
+export const SUPABASE_JWT_AUDIENCE = 'authenticated';
+
+/**
+ * jose error codes that mean "could not obtain the key set", as opposed to
+ * "this token is bad". Errors that are not JOSEErrors at all (socket
+ * failures) belong here too; see isKeySourceFailure.
+ */
+const KEY_SOURCE_FAILURE_CODES: ReadonlySet<string> = new Set([
+  joseErrors.JWKSTimeout.code,
+  joseErrors.JWKSInvalid.code,
+  // Base JOSEError: thrown for a non-200 or non-JSON JWKS response.
+  joseErrors.JOSEError.code,
+]);
+
+export function isKeySourceFailure(err: unknown): boolean {
+  if (!(err instanceof joseErrors.JOSEError)) return true;
+  return KEY_SOURCE_FAILURE_CODES.has(err.code);
+}
+
+function claimChecks(): Pick<JWTVerifyOptions, 'audience' | 'issuer'> {
+  return {
+    audience: SUPABASE_JWT_AUDIENCE,
+    issuer: new URL('/auth/v1', env.SUPABASE_URL).href,
+  };
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -89,13 +127,21 @@ function devUserFromRequest(req: Request): AuthenticatedUser {
   };
 }
 
+/**
+ * Resolves to the user, or null for a token that does not verify. Throws a
+ * 503 HttpError when the JWKS was unreachable and nothing else verified the
+ * token: then we cannot tell a good token from a bad one.
+ */
 async function verifyToken(token: string): Promise<AuthenticatedUser | null> {
+  let keySourceFailure: unknown;
+
   // 1) Try asymmetric (ES256/RS256) via JWKS first — this is the modern path.
   const keySet = getJwks();
   if (keySet) {
     try {
       const { payload } = await jwtVerify<SupabaseJwtPayload>(token, keySet, {
         algorithms: ['ES256', 'RS256'],
+        ...claimChecks(),
       });
       if (!payload.sub) return null;
       return {
@@ -104,9 +150,14 @@ async function verifyToken(token: string): Promise<AuthenticatedUser | null> {
         email: payload.email,
       };
     } catch (err) {
-      // Not signed with an asymmetric key (or signature mismatch) —
-      // fall through to HS256 if a shared secret is available.
-      logger.debug({ err: (err as Error).message }, '[auth] JWKS verify failed, trying HS256');
+      if (isKeySourceFailure(err)) {
+        keySourceFailure = err;
+        logger.warn({ err }, '[auth] JWKS unavailable, trying HS256');
+      } else {
+        // Not signed with an asymmetric key (or signature/claim mismatch) —
+        // fall through to HS256 if a shared secret is available.
+        logger.debug({ err: (err as Error).message }, '[auth] JWKS verify failed, trying HS256');
+      }
     }
   }
 
@@ -116,6 +167,7 @@ async function verifyToken(token: string): Promise<AuthenticatedUser | null> {
     try {
       const { payload } = await jwtVerify<SupabaseJwtPayload>(token, sharedKey, {
         algorithms: ['HS256'],
+        ...claimChecks(),
       });
       if (!payload.sub) return null;
       return {
@@ -128,6 +180,15 @@ async function verifyToken(token: string): Promise<AuthenticatedUser | null> {
     }
   }
 
+  if (keySourceFailure !== undefined) {
+    throw new HttpError(
+      503,
+      ERROR_CODES.SERVICE_UNAVAILABLE,
+      'Sign-in service temporarily unavailable. Please try again shortly.',
+      undefined,
+      keySourceFailure,
+    );
+  }
   return null;
 }
 
