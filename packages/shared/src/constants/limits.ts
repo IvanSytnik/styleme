@@ -34,6 +34,21 @@ export const LIMITS = {
   MIN_CUSTOM_PROMPT_LENGTH: 10,
   MAX_CUSTOM_PROMPT_LENGTH: 200,
   MAX_JSON_BODY_BYTES: 256 * 1024,
+  /**
+   * Server-side budget for one image generation upstream, 429 retries and
+   * their waits included (M1-04, UX-01). On expiry the prediction is
+   * cancelled and the request answers 504 UPSTREAM_FAILED; no credit is
+   * consumed. A normal nano-banana run takes ~10–30 s.
+   */
+  UPSTREAM_DEADLINE_MS: 90_000,
+  /**
+   * Client-side ceiling on a transform request. Must exceed
+   * UPSTREAM_DEADLINE_MS by enough to cover an API cold start (~45 s on the
+   * Render free tier), upload and the DB write, so that in practice the
+   * server's 504 arrives first and this only fires when the API itself is
+   * unreachable or stalled.
+   */
+  TRANSFORM_CLIENT_TIMEOUT_MS: 150_000,
 } as const;
 
 export const QUOTA = {

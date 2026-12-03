@@ -31,10 +31,15 @@
  * envelope codes instead of a generic 500.
  * M1-04 (SEC-05): images are validated by their bytes, not the declared MIME
  * type, and decoding is pixel-bounded — see lib/image-input.ts.
+ * M1-04 (UX-01): the whole upstream call, retries included, runs under
+ * LIMITS.UPSTREAM_DEADLINE_MS; on expiry it answers 504 and the prediction
+ * is cancelled. Before this a stalled Replicate call hung forever.
  * ADR-010 seam 1: every generation row records its catalog `domain`. These
  * routes serve the hairstyle catalog only; a second domain passes its own
  * value through RunTransformArgs.domain.
  */
+
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
@@ -66,6 +71,7 @@ import {
   extractResultUrl,
   isReplicate429,
   parseRetryAfterMs,
+  raceAbort,
 } from '../lib/replicate-retry';
 import { logger } from '../logger';
 import { requireAuth } from '../middleware/auth';
@@ -101,20 +107,44 @@ const upload = multer({
 const toDataUrl = (buffer: Buffer): string =>
   `data:image/jpeg;base64,${buffer.toString('base64')}`;
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
 async function runReplicateWithRetry(input: unknown, userId: string): Promise<unknown> {
   if (isReplicateMock) {
     logger.warn({ userId }, '[transform] REPLICATE_MOCK active — returning canned image');
     return runReplicateMock();
   }
+  // One budget for every attempt and every 429 wait (M1-04, UX-01).
+  const deadline = AbortSignal.timeout(LIMITS.UPSTREAM_DEADLINE_MS);
+  try {
+    return await runReplicateAttempts(input, userId, deadline);
+  } catch (err) {
+    if (!deadline.aborted) throw err;
+    throw new HttpError(
+      504,
+      ERROR_CODES.UPSTREAM_FAILED,
+      'Image generation timed out',
+      { timeoutMs: LIMITS.UPSTREAM_DEADLINE_MS },
+      err,
+    );
+  }
+}
+
+async function runReplicateAttempts(
+  input: unknown,
+  userId: string,
+  deadline: AbortSignal,
+): Promise<unknown> {
   let lastRetryAfterMs = 0;
   for (let attempt = 1; attempt <= REPLICATE_MAX_ATTEMPTS; attempt += 1) {
     try {
-      return await replicate.run('google/nano-banana', {
-        input: input as Record<string, unknown>,
-      });
+      // The signal also reaches run(), which cancels the prediction at its
+      // next poll, so an abandoned run stops being billed.
+      return await raceAbort(
+        replicate.run('google/nano-banana', {
+          input: input as Record<string, unknown>,
+          signal: deadline,
+        }),
+        deadline,
+      );
     } catch (err) {
       if (!isReplicate429(err)) throw err;
       lastRetryAfterMs = parseRetryAfterMs(err);
@@ -123,7 +153,7 @@ async function runReplicateWithRetry(input: unknown, userId: string): Promise<un
           { userId, attempt, retryAfterMs: lastRetryAfterMs },
           '[transform] replicate 429, retrying',
         );
-        await sleep(lastRetryAfterMs);
+        await sleep(lastRetryAfterMs, undefined, { signal: deadline });
         continue;
       }
       logger.warn(

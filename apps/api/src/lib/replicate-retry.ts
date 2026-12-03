@@ -66,3 +66,34 @@ export function extractResultUrl(output: unknown): string {
   }
   throw new Error('UNEXPECTED_UPSTREAM_OUTPUT');
 }
+
+/**
+ * Settle like `promise`, unless `signal` aborts first: then reject at once
+ * with `signal.reason`. The losing promise keeps running; callers pass the
+ * same signal into it so it can stop itself (Replicate's run() cancels the
+ * prediction at its next poll). Its eventual rejection is absorbed here, so
+ * it never becomes an unhandled rejection.
+ *
+ * Needed because replicate.run() only checks its signal between polls:
+ * a stalled create/get HTTP call would otherwise hang the request forever.
+ */
+export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}

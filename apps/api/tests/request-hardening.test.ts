@@ -32,6 +32,12 @@ const stubs = vi.hoisted(() => ({
   insertGeneration: vi.fn(),
 }));
 
+/** Short upstream budget so the deadline tests finish in well under a second. */
+const { TEST_UPSTREAM_DEADLINE_MS } = vi.hoisted(() => ({ TEST_UPSTREAM_DEADLINE_MS: 300 }));
+vi.mock('@styleme/shared', async (importOriginal) => {
+  const shared = await importOriginal<typeof import('@styleme/shared')>();
+  return { ...shared, LIMITS: { ...shared.LIMITS, UPSTREAM_DEADLINE_MS: TEST_UPSTREAM_DEADLINE_MS } };
+});
 vi.mock('../src/env', () => ({
   env: stubs.env,
   hasSupabase: false,
@@ -242,5 +248,69 @@ describe('image content validation (SEC-05)', () => {
     });
 
     await expectInvalidImage(res);
+  });
+});
+
+describe('upstream deadline (UX-01)', () => {
+  let jpeg: Buffer;
+  beforeAll(async () => {
+    jpeg = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#406080' } })
+      .jpeg()
+      .toBuffer();
+  });
+
+  const presetTransform = (): Promise<globalThis.Response> => {
+    const fd = new FormData();
+    fd.append('image', new Blob([jpeg], { type: 'image/jpeg' }), 'face.jpg');
+    fd.append('styleId', '1');
+    return post('/api/transform', { body: fd });
+  };
+
+  const expectTimedOut = async (res: globalThis.Response): Promise<void> => {
+    expect(res.status).toBe(504);
+    expect(await res.json()).toEqual({
+      success: false,
+      error: {
+        code: ERROR_CODES.UPSTREAM_FAILED,
+        message: 'Image generation timed out',
+        details: { timeoutMs: TEST_UPSTREAM_DEADLINE_MS },
+      },
+    });
+    // No credit consumed, nothing recorded.
+    expect(stubs.insertGeneration).not.toHaveBeenCalled();
+  };
+
+  it('answers 504 when Replicate never settles, and aborts the signal run() was given', async () => {
+    stubs.replicateRun.mockReturnValue(new Promise(() => undefined));
+    const started = Date.now();
+
+    const res = await presetTransform();
+
+    await expectTimedOut(res);
+    expect(Date.now() - started).toBeLessThan(TEST_UPSTREAM_DEADLINE_MS + 1_000);
+    const [, options] = stubs.replicateRun.mock.calls[0] as [string, { signal: AbortSignal }];
+    expect(options.signal.aborted).toBe(true);
+  });
+
+  it('does not wait out a 429 retry_after that would pass the deadline', async () => {
+    const throttled = Object.assign(
+      new Error('Request failed with status 429 Too Many Requests: {"retry_after": 10}'),
+      { name: 'ApiError' },
+    );
+    stubs.replicateRun.mockRejectedValue(throttled);
+
+    const res = await presetTransform();
+
+    await expectTimedOut(res);
+    expect(stubs.replicateRun).toHaveBeenCalledOnce();
+  });
+
+  it('still returns the result when Replicate answers within the deadline', async () => {
+    stubs.replicateRun.mockResolvedValue('https://replicate.test/fast.jpg');
+
+    const res = await presetTransform();
+
+    expect(res.status).toBe(200);
+    expect(stubs.insertGeneration).toHaveBeenCalledOnce();
   });
 });
