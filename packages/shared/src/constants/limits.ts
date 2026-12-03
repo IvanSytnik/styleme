@@ -19,6 +19,14 @@ export const LIMITS = {
    */
   MAX_SOURCE_SIZE_BYTES: 25 * 1024 * 1024,
   MAX_IMAGE_DIMENSION: 1024,
+  /**
+   * Server-side ceiling on decoded pixels (width × height) of an uploaded
+   * image, checked from the header before sharp decodes it. The web client
+   * always sends ≤ MAX_IMAGE_DIMENSION², so this only bounds direct API
+   * callers: 2 MB of PNG can declare ~64 MP and cost ~80 MB RSS to decode
+   * (revision 2026-10-31, SEC-05). 16.7 MP keeps a generous margin.
+   */
+  MAX_INPUT_PIXELS: 4096 * 4096,
   JPEG_QUALITY: 90,
   /**
    * Custom prompt length bounds (Day 4, ADR-007).
@@ -69,6 +77,13 @@ export const ACCEPTED_MIME_TYPES = [
 ] as const;
 
 export type AcceptedMimeType = (typeof ACCEPTED_MIME_TYPES)[number];
+
+/**
+ * Decoded formats the API accepts, as sharp names them in
+ * `metadata().format`. Mirrors ACCEPTED_MIME_TYPES, but is checked against
+ * the bytes: the multipart MIME type is whatever the client claims.
+ */
+export const ACCEPTED_IMAGE_FORMATS = ['jpeg', 'png', 'webp'] as const;
 
 export const ERROR_CODES = {
   VALIDATION_FAILED: 'VALIDATION_FAILED',

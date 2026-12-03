@@ -29,6 +29,8 @@
  * ReDoS-class advisories). fileFilter now throws a typed UnsupportedMimeError
  * so the error handler can map it (and MulterError size limits) to stable
  * envelope codes instead of a generic 500.
+ * M1-04 (SEC-05): images are validated by their bytes, not the declared MIME
+ * type, and decoding is pixel-bounded — see lib/image-input.ts.
  * ADR-010 seam 1: every generation row records its catalog `domain`. These
  * routes serve the hairstyle catalog only; a second domain passes its own
  * value through RunTransformArgs.domain.
@@ -36,7 +38,6 @@
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
-import sharp from 'sharp';
 import Replicate from 'replicate';
 
 import {
@@ -57,6 +58,7 @@ import { getPrompt } from '@styleme/shared/hairstyles/prompts';
 
 import { insertGeneration } from '../db/generations';
 import { env, isReplicateMock } from '../env';
+import { prepareImage } from '../lib/image-input';
 import { consumeOne, getBalance } from '../lib/quota';
 import { runReplicateMock } from '../lib/replicate-mock';
 import {
@@ -95,17 +97,6 @@ const upload = multer({
     }
   },
 });
-
-async function optimizeImage(buffer: Buffer): Promise<Buffer> {
-  return sharp(buffer)
-    .rotate()
-    .resize(LIMITS.MAX_IMAGE_DIMENSION, LIMITS.MAX_IMAGE_DIMENSION, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .jpeg({ quality: LIMITS.JPEG_QUALITY })
-    .toBuffer();
-}
 
 const toDataUrl = (buffer: Buffer): string =>
   `data:image/jpeg;base64,${buffer.toString('base64')}`;
@@ -176,14 +167,9 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     });
   }
 
-  // 2. Optimize images
-  const mainOptimized = await optimizeImage(args.imageBuffer);
-  const mainDataUrl = toDataUrl(mainOptimized);
-  let refDataUrl: string | undefined;
-  if (args.refBuffer) {
-    const refOptimized = await optimizeImage(args.refBuffer);
-    refDataUrl = toDataUrl(refOptimized);
-  }
+  // 2. Validate the bytes and re-encode (400 INVALID_IMAGE on bad input)
+  const mainDataUrl = toDataUrl(await prepareImage(args.imageBuffer));
+  const refDataUrl = args.refBuffer ? toDataUrl(await prepareImage(args.refBuffer)) : undefined;
 
   // 3. Call upstream with retry
   const input = {
