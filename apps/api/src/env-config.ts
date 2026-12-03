@@ -32,7 +32,7 @@ import { assertNoProductionHosts } from '@styleme/shared/env-guard';
  * dev user, in-memory Redis) engage. Production strictness is unaffected: the
  * production checks below still refuse to start on a missing value.
  */
-const optionalEnv = <T extends z.ZodTypeAny>(schema: T) =>
+const optionalEnv = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
 
 const envSchema = z.object({
@@ -98,7 +98,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv, options: ParseEnvOptions = {}):
   const parsed = envSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(
-      `[env] Invalid environment configuration: ${JSON.stringify(parsed.error.flatten().fieldErrors)}`,
+      `[env] Invalid environment configuration: ${JSON.stringify(z.flattenError(parsed.error).fieldErrors)}`,
     );
   }
   const env = parsed.data;
