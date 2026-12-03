@@ -79,7 +79,7 @@ All numeric limits come from [`packages/shared/src/constants/limits.ts`](package
 | **Server-only prompts** | Preset prompts are exported only via the `@styleme/shared/hairstyles/prompts` subpath and imported only by the API. The root export omits them | [`packages/shared/package.json`](packages/shared/package.json), [`apps/api/src/routes/transform.ts`](apps/api/src/routes/transform.ts) |
 | **Fail-fast API env** | Zod-validated at import. Production refuses to start without `FRONTEND_URL`, Supabase and Upstash, or with `REPLICATE_MOCK=1` | [`apps/api/src/env.ts`](apps/api/src/env.ts) |
 | **CORS** | Single origin, pinned to `FRONTEND_URL`, with no wildcards | [`apps/api/src/server.ts`](apps/api/src/server.ts) |
-| **Row-level security** | `generations` has RLS enabled; users can read and soft-delete only their own rows | [`supabase/migrations/`](supabase/migrations/) |
+| **Row-level security** | `generations` has RLS enabled; users can only read their own rows; all writes go through the API (service role). Result images live in a private Storage bucket and are served as short-lived signed URLs | [`supabase/migrations/`](supabase/migrations/) |
 
 ---
 
