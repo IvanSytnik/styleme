@@ -16,14 +16,14 @@
  */
 import type { ErrorRequestHandler } from 'express';
 import { MulterError } from 'multer';
-import { ERROR_CODES, type ApiError, type ApiResponse } from '@styleme/shared';
+import { ERROR_CODES, type ApiError, type ApiResponse, type ErrorCode } from '@styleme/shared';
 import { isProd } from '../env';
 import { logger } from '../logger';
 
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: string,
+    public readonly code: ErrorCode,
     message: string,
     public readonly details?: Record<string, unknown>,
     /** The underlying failure, for logs and Sentry only — never sent to the client. */
@@ -54,7 +54,7 @@ export class UnsupportedMimeError extends Error {
  */
 function mapMulterError(err: MulterError): {
   status: number;
-  code: string;
+  code: ErrorCode;
   message: string;
 } {
   switch (err.code) {

@@ -23,7 +23,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 
-import { LIMITS } from '@styleme/shared';
+import { ERROR_CODES, LIMITS } from '@styleme/shared';
 
 import { env } from './env';
 import { logger } from './logger';
@@ -76,7 +76,7 @@ export function createApp(): Express {
   app.use((req, res) => {
     res.status(404).json({
       success: false,
-      error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${req.path}` },
+      error: { code: ERROR_CODES.NOT_FOUND, message: `No route for ${req.method} ${req.path}` },
     });
   });
 

@@ -82,7 +82,7 @@ generationsRouter.delete(
       if (!ok) {
         // Either the row doesn't exist, was already deleted, or belongs to
         // another user. All three are indistinguishable to a caller — 404.
-        throw new HttpError(404, 'NOT_FOUND', 'Generation not found');
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, 'Generation not found');
       }
 
       res.json({ success: true, data: { deleted: true } });
