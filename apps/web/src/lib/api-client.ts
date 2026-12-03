@@ -6,8 +6,12 @@
  * - Bearer token (Supabase JWT) attached automatically when available.
  *
  * Day 6: + startAdSession; grantReward now claims a server-issued nonce.
+ * M1-04 (UX-01): transform requests carry a client-side timeout
+ * (LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS). When it fires, the caller gets a
+ * retryable UPSTREAM_FAILED instead of a spinner that never ends.
  */
 
+import { ERROR_CODES, LIMITS } from '@styleme/shared';
 import type {
   AdSession,
   ApiResponse,
@@ -36,24 +40,49 @@ export class ApiClientError extends Error {
   }
 }
 
+interface RequestOptions extends Omit<RequestInit, 'signal'> {
+  /** Abort the request (body included) after this many ms. */
+  timeoutMs?: number;
+}
+
+function timeoutError(timeoutMs: number): ApiClientError {
+  return new ApiClientError({
+    code: ERROR_CODES.UPSTREAM_FAILED,
+    message: 'The request timed out',
+    status: 0,
+    details: { timeoutMs },
+  });
+}
+
 async function fetchJson(
   path: string,
-  init?: RequestInit,
+  init: RequestOptions = {},
 ): Promise<{ res: Response; body: unknown }> {
+  const { timeoutMs, ...fetchInit } = init;
   const url = `${publicEnv.NEXT_PUBLIC_API_URL}${path}`;
   const token = getAuthToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    ...((init?.headers as Record<string, string>) ?? {}),
+    ...((fetchInit.headers as Record<string, string>) ?? {}),
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(url, { ...init, headers });
+  const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(url, { ...fetchInit, headers, signal });
+  } catch (err) {
+    if (timeoutMs !== undefined && signal?.aborted) throw timeoutError(timeoutMs);
+    throw err;
+  }
 
   let body: unknown;
   try {
     body = await res.json();
   } catch {
+    // The timeout also covers reading the body.
+    if (timeoutMs !== undefined && signal?.aborted) throw timeoutError(timeoutMs);
     throw new ApiClientError({
       code: 'INTERNAL_ERROR',
       message: 'Failed to parse server response',
@@ -64,7 +93,7 @@ async function fetchJson(
   return { res, body };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestOptions): Promise<T> {
   const { res, body } = await fetchJson(path, init);
   const envelope = body as ApiResponse<T> | null;
   if (!res.ok || !envelope || envelope.success !== true) {
@@ -85,7 +114,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return envelope.data;
 }
 
-async function requestPlain<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestPlain<T>(path: string, init?: RequestOptions): Promise<T> {
   const { res, body } = await fetchJson(path, init);
   if (!res.ok) {
     throw new ApiClientError({
@@ -124,25 +153,39 @@ export const api = {
       body: JSON.stringify({ nonce }),
     }),
 
+  // Transforms wait on the model: bounded so a stalled API never leaves the
+  // processing screen spinning (the API's own deadline normally fires first).
   transformByStyleId: (image: Blob, styleId: number) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('styleId', String(styleId));
-    return request<TransformResult>('/api/transform', { method: 'POST', body: fd });
+    return request<TransformResult>('/api/transform', {
+      method: 'POST',
+      body: fd,
+      timeoutMs: LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS,
+    });
   },
 
   transformCustom: (image: Blob, hairstyle: string) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('hairstyle', hairstyle);
-    return request<TransformResult>('/api/transform/custom', { method: 'POST', body: fd });
+    return request<TransformResult>('/api/transform/custom', {
+      method: 'POST',
+      body: fd,
+      timeoutMs: LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS,
+    });
   },
 
   transformWithReference: (image: Blob, reference: Blob) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('reference', reference);
-    return request<TransformResult>('/api/transform/reference', { method: 'POST', body: fd });
+    return request<TransformResult>('/api/transform/reference', {
+      method: 'POST',
+      body: fd,
+      timeoutMs: LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS,
+    });
   },
 
   listGenerations: (opts: { cursor?: string; limit?: number } = {}) => {
