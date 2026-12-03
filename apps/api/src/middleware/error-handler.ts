@@ -10,6 +10,10 @@
  * falling through to a generic 500. Previously an oversized upload or a
  * bad MIME returned 500 INTERNAL_ERROR with no actionable client code.
  *
+ * M1-04 (SEC-06): express.json() failures (malformed JSON, body over
+ * LIMITS.MAX_JSON_BODY_BYTES) are client errors and answer 400 / 413
+ * instead of a generic 500.
+ *
  * Wave E: every 5xx is logged at error level here, and only here, so each one
  * becomes exactly one Sentry event (instrument.ts). Throw sites that wrap a
  * lower-level failure pass it as `cause` instead of logging it themselves.
@@ -81,6 +85,43 @@ function mapMulterError(err: MulterError): {
   }
 }
 
+/**
+ * Errors raised by express.json() (body-parser / raw-body). They are
+ * http-errors instances carrying a documented `type` discriminator
+ * ('entity.parse.failed', 'entity.too.large', 'charset.unsupported', ...),
+ * the HTTP status it implies, and `expose` (true for 4xx). We match on
+ * those fields, never on `message`.
+ */
+interface BodyParserError extends Error {
+  type: string;
+  status: number;
+  expose: boolean;
+}
+
+function isBodyParserError(err: unknown): err is BodyParserError {
+  if (!(err instanceof Error)) return false;
+  const candidate = err as Partial<BodyParserError>;
+  return (
+    typeof candidate.type === 'string' &&
+    typeof candidate.status === 'number' &&
+    typeof candidate.expose === 'boolean'
+  );
+}
+
+function mapBodyParserError(err: BodyParserError): {
+  status: number;
+  code: ErrorCode;
+  message: string;
+} {
+  if (err.type === 'entity.too.large') {
+    return { status: 413, code: ERROR_CODES.VALIDATION_FAILED, message: 'Request body is too large' };
+  }
+  if (err.status >= 400 && err.status < 500) {
+    return { status: err.status, code: ERROR_CODES.VALIDATION_FAILED, message: 'Malformed request body' };
+  }
+  return { status: 500, code: ERROR_CODES.INTERNAL_ERROR, message: 'Internal server error' };
+}
+
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // Already-sent response: can't recover, just log.
   if (res.headersSent) {
@@ -101,6 +142,21 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
       ...(err.details ? { details: err.details } : {}),
     };
     res.status(err.status).json({ success: false, error: apiError } satisfies ApiResponse);
+    return;
+  }
+
+  // express.json(): malformed or oversized JSON body.
+  if (isBodyParserError(err)) {
+    const mapped = mapBodyParserError(err);
+    if (mapped.status >= 500) {
+      logger.error({ err, reqId: req.id, path: req.path, method: req.method }, '[errorHandler] body parser error');
+    } else {
+      logger.warn({ reqId: req.id, bodyParserType: err.type }, '[errorHandler] request body rejected');
+    }
+    res.status(mapped.status).json({
+      success: false,
+      error: { code: mapped.code, message: mapped.message },
+    } satisfies ApiResponse);
     return;
   }
 
