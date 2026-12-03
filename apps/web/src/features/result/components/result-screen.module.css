@@ -124,3 +124,10 @@
   font-size: 0.875rem;
   color: var(--danger, #dc2626);
 }
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}

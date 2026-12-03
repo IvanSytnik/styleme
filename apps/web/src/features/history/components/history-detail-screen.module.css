@@ -204,3 +204,10 @@
   text-align: center;
   color: var(--color-text-muted, #6b7280);
 }
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}

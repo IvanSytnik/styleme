@@ -1,4 +1,5 @@
-.placeholder {
+/* div.placeholder: outranks a caller's image class (e.g. `.image { display: block }`). */
+div.placeholder {
   display: flex;
   flex-direction: column;
   align-items: center;
