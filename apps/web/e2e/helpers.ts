@@ -9,9 +9,9 @@ export const FIXTURE_PHOTO = path.join(__dirname, 'fixtures', 'test-face.jpg');
  * just proxies clicks to it) and land on the catalog screen.
  */
 export async function uploadFixturePhoto(page: Page): Promise<void> {
-  // The upload screen has two hidden inputs; the picker one accepts the
-  // explicit jpeg/png/webp list, the camera one accepts image/*.
-  const input = page.locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]');
+  // The upload screen has two hidden inputs: the picker (photo-file-input)
+  // and the native camera fallback (photo-camera-input).
+  const input = page.locator('[data-testid="photo-file-input"]');
   await input.setInputFiles(FIXTURE_PHOTO);
   // Catalog mode selector appears once the store transitions.
   await expect(page.getByRole('button', { name: 'Generate ✨' })).toBeVisible();

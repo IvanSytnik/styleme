@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { resizeImage } from '@/lib/image-resize';
+import { ImageDecodeError, resizeImage } from '@/lib/image-resize';
 import { useAppStore } from '@/lib/app-store';
-import { validateSourceFile } from '@/lib/validate-source-file';
+import { isHeic, SOURCE_ACCEPT, validateSourceFile } from '@/lib/validate-source-file';
 
+import { CameraModal, canUseCamera } from './camera-modal';
 import styles from './upload-screen.module.css';
 
 /**
@@ -20,6 +21,10 @@ import styles from './upload-screen.module.css';
  * then we navigate to the catalog screen.
  *
  * Day 7: strings moved to i18n (`upload.*`).
+ * M1-15: "Take a photo" opens the in-app camera (CameraModal) wherever
+ * getUserMedia works; the native capture input is the fallback (no API,
+ * insecure origin, or the camera failed). HEIC is accepted; if this browser
+ * can't decode it, the error says so instead of a generic failure.
  */
 export function UploadScreen(): React.ReactElement {
   const t = useTranslations('upload');
@@ -32,6 +37,7 @@ export function UploadScreen(): React.ReactElement {
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   async function handleFile(file: File): Promise<void> {
     setError(null);
@@ -58,10 +64,10 @@ export function UploadScreen(): React.ReactElement {
         height: resized.height,
       });
       setScreen('catalog');
-    } catch {
+    } catch (err) {
       // resizeImage() throws English diagnostics (decode/encode failures);
       // the user only ever sees the dictionary text (UX-03).
-      setError(t('genericError'));
+      setError(err instanceof ImageDecodeError && isHeic(file) ? t('heicUnsupported') : t('genericError'));
     } finally {
       setIsProcessing(false);
     }
@@ -123,7 +129,10 @@ export function UploadScreen(): React.ReactElement {
         <button
           type="button"
           className={styles.secondaryButton}
-          onClick={() => cameraInputRef.current?.click()}
+          onClick={() => {
+            if (canUseCamera()) setCameraOpen(true);
+            else cameraInputRef.current?.click();
+          }}
           disabled={isProcessing}
         >
           <span aria-hidden="true">📷</span> {t('takePhoto')}
@@ -135,7 +144,8 @@ export function UploadScreen(): React.ReactElement {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={SOURCE_ACCEPT}
+        data-testid="photo-file-input"
         onChange={onFileChange}
         className={styles.hiddenInput}
         aria-hidden="true"
@@ -147,11 +157,26 @@ export function UploadScreen(): React.ReactElement {
         type="file"
         accept="image/*"
         capture="user"
+        data-testid="photo-camera-input"
         onChange={onFileChange}
         className={styles.hiddenInput}
         aria-hidden="true"
         tabIndex={-1}
       />
+
+      {cameraOpen && (
+        <CameraModal
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => {
+            setCameraOpen(false);
+            void handleFile(file);
+          }}
+          onFallback={() => {
+            setCameraOpen(false);
+            cameraInputRef.current?.click();
+          }}
+        />
+      )}
 
       <p className={styles.privacy}>{t('privacy')}</p>
     </div>

@@ -134,15 +134,16 @@
     "reference": {
       "resultLabel": "Individueller Stil aus Referenzfoto",
       "intro": "Laden Sie ein Foto einer Person mit der gewünschten Frisur hoch. Die KI überträgt Schnitt, Länge, Farbe und Textur auf Ihr Selfie.",
-      "unsupportedFormat": "Nicht unterstütztes Format. Bitte JPEG, PNG oder WebP verwenden.",
+      "unsupportedFormat": "Nicht unterstütztes Format. Bitte verwenden Sie JPEG, PNG, WebP oder HEIC.",
       "tooLarge": "Bild ist zu groß. Versuchen Sie ein kleineres Foto.",
       "processing": "Dieses Bild konnte nicht verarbeitet werden. Versuchen Sie ein anderes.",
       "uploadAriaLabel": "Referenzfoto hochladen",
       "previewAlt": "Vorschau der Referenzfrisur",
       "processingImage": "Bild wird verarbeitet…",
       "dropHint": "Foto hierher ziehen oder klicken zum Auswählen",
-      "sizeHint": "JPEG, PNG, WebP",
-      "submit": "Diese Frisur ausprobieren ✨"
+      "sizeHint": "JPEG, PNG, WebP, HEIC",
+      "submit": "Diese Frisur ausprobieren ✨",
+      "heicUnsupported": "Dieser Browser kann HEIC-Fotos nicht öffnen. Versuchen Sie Safari oder exportieren Sie das Foto als JPEG."
     },
     "modeSelector": {
       "ariaLabel": "Wie möchten Sie eine Frisur auswählen?",
@@ -332,15 +333,32 @@
     "titlePrefix": "Neue ",
     "titleAccent": "Frisur ausprobieren",
     "subtitle": "Laden Sie ein klares Foto Ihres Gesichts hoch und probieren Sie über 40 KI-Frisuren aus.",
-    "invalidFile": "Bitte wählen Sie eine Bilddatei (JPEG, PNG oder WebP).",
+    "invalidFile": "Bitte wählen Sie eine Bilddatei (JPEG, PNG, WebP oder HEIC).",
     "tooLarge": "Dieses Bild ist zu groß. Bitte wähle eine Datei unter 25 MB.",
     "genericError": "Bildverarbeitung fehlgeschlagen",
     "preparing": "Ihr Foto wird vorbereitet…",
     "dropHint": "Foto hierher ziehen oder klicken zum Auswählen",
-    "sizeHint": "JPEG, PNG oder WebP",
+    "sizeHint": "JPEG, PNG, WebP oder HEIC",
     "uploadAriaLabel": "Foto hochladen",
     "takePhoto": "Foto aufnehmen",
-    "privacy": "Ihr Foto bleibt bis zum Start der Generierung auf Ihrem Gerät. Wir speichern es nicht nach der Ergebnislieferung."
+    "privacy": "Ihr Foto bleibt bis zum Start der Generierung auf Ihrem Gerät. Wir speichern es nicht nach der Ergebnislieferung.",
+    "camera": {
+      "title": "Selfie aufnehmen",
+      "close": "Kamera schließen",
+      "previewAriaLabel": "Kameravorschau",
+      "starting": "Kamera wird gestartet…",
+      "capture": "Foto aufnehmen",
+      "retake": "Neu aufnehmen",
+      "usePhoto": "Dieses Foto verwenden",
+      "reviewAlt": "Ihr Foto",
+      "chooseInstead": "Stattdessen ein Foto wählen",
+      "problem": {
+        "denied": "Der Kamerazugriff ist blockiert. Erlauben Sie ihn in den Browsereinstellungen oder wählen Sie stattdessen ein Foto.",
+        "notFound": "Auf diesem Gerät wurde keine Kamera gefunden.",
+        "failed": "Die Kamera konnte nicht gestartet werden. Möglicherweise wird sie von einer anderen App verwendet."
+      }
+    },
+    "heicUnsupported": "Dieser Browser kann HEIC-Fotos nicht öffnen. Versuchen Sie Safari oder exportieren Sie das Foto als JPEG."
   },
   "history": {
     "title": "Verlauf",

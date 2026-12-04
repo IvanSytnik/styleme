@@ -9,12 +9,24 @@
  * imageOrientation: 'from-image').
  *
  * Output: JPEG Blob at the configured quality.
+ *
+ * M1-15: throws ImageDecodeError when the browser cannot decode the file at
+ * all (e.g. HEIC outside Safari), so callers can say so precisely. Also used
+ * by the reference-photo view, which used to carry its own copy.
  */
 
 import { LIMITS } from '@styleme/shared';
 
 const MAX_DIMENSION = LIMITS.MAX_IMAGE_DIMENSION;
-const JPEG_QUALITY = 0.9;
+const JPEG_QUALITY = LIMITS.JPEG_QUALITY / 100;
+
+/** Neither createImageBitmap nor <img> could decode the file. */
+export class ImageDecodeError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super('The browser could not decode this image', options);
+    this.name = 'ImageDecodeError';
+  }
+}
 
 export interface ResizeResult {
   blob: Blob;
@@ -24,7 +36,7 @@ export interface ResizeResult {
   resizedSize: number;
 }
 
-export async function resizeImage(file: File): Promise<ResizeResult> {
+export async function resizeImage(file: Blob): Promise<ResizeResult> {
   const originalSize = file.size;
 
   // createImageBitmap auto-applies EXIF orientation. Fallback to <img> if unsupported.
@@ -33,7 +45,11 @@ export async function resizeImage(file: File): Promise<ResizeResult> {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
     // Safari/older browsers: fall back to <img> + drawImage (no EXIF rotate).
-    bitmap = await loadViaImageElement(file);
+    try {
+      bitmap = await loadViaImageElement(file);
+    } catch (err) {
+      throw new ImageDecodeError({ cause: err });
+    }
   }
 
   const { width, height } = computeTargetSize(bitmap.width, bitmap.height, MAX_DIMENSION);
@@ -67,7 +83,7 @@ function computeTargetSize(w: number, h: number, max: number): { width: number; 
   return { width: Math.round((w / h) * max), height: max };
 }
 
-async function loadViaImageElement(file: File): Promise<ImageBitmap> {
+async function loadViaImageElement(file: Blob): Promise<ImageBitmap> {
   // Convert HTMLImageElement → ImageBitmap via createImageBitmap on the element.
   // Doesn't apply EXIF on older Safari — acceptable degradation.
   const url = URL.createObjectURL(file);
