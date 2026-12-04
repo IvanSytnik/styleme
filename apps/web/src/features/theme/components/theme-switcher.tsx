@@ -2,6 +2,7 @@
 
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
+import { rovingKeyDown, rovingTabIndex } from '@/lib/roving-focus';
 import { useIsClient } from '@/lib/use-is-client';
 
 import styles from './theme-switcher.module.css';
@@ -37,12 +38,14 @@ export function ThemeSwitcher(): React.ReactElement | null {
 
   return (
     <div className={styles.switcher} role="radiogroup" aria-label={t('ariaLabel')}>
-      {options.map((opt) => (
+      {options.map((opt, index) => (
         <button
           key={opt.value}
           type="button"
           role="radio"
           aria-checked={current === opt.value}
+          tabIndex={rovingTabIndex(index, options.findIndex((o) => o.value === current))}
+          onKeyDown={rovingKeyDown(index, options.length, (i) => setTheme(options[i]!.value))}
           aria-label={opt.label}
           className={`${styles.option} ${current === opt.value ? styles.active : ''}`}
           onClick={() => setTheme(opt.value)}

@@ -141,3 +141,12 @@
 }
 
 .primaryButton:hover { transform: translateY(-1px); }
+
+/* UX-11: no looping motion for people who asked for less; the hint text
+   (and its slow-start update) still says that work is in progress. */
+@media (prefers-reduced-motion: reduce) {
+  .shimmer,
+  .progressBar {
+    animation: none;
+  }
+}

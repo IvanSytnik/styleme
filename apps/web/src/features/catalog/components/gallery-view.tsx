@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import {
@@ -11,6 +11,7 @@ import {
 } from '@styleme/shared';
 
 import { useAppStore } from '@/lib/app-store';
+import { rovingKeyDown, rovingTabIndex } from '@/lib/roving-focus';
 
 import styles from './gallery-view.module.css';
 
@@ -24,6 +25,8 @@ import styles from './gallery-view.module.css';
  * (the `name` field was removed) — resolved here via i18n, keyed by the
  * same numeric `id` that's already the DB/API identity.
  */
+const GENDERS = ['female', 'male'] as const;
+
 export function GalleryView(): React.ReactElement {
   const t = useTranslations('catalog');
   const tPresets = useTranslations('catalog.hairstyle.presets');
@@ -34,6 +37,7 @@ export function GalleryView(): React.ReactElement {
   const setScreen = useAppStore((s) => s.setScreen);
 
   const [gender, setGender] = useState<Gender>('female');
+  const gridId = useId();
 
   const list: readonly HairstyleListItem[] = useMemo(
     () => (gender === 'female' ? FEMALE_HAIRSTYLES : MALE_HAIRSTYLES),
@@ -49,12 +53,15 @@ export function GalleryView(): React.ReactElement {
   return (
     <div className={styles.root}>
       <div className={styles.tabs} role="tablist" aria-label={t('genderTabsLabel')}>
-        {(['female', 'male'] as const).map((g) => (
+        {GENDERS.map((g, index) => (
           <button
             key={g}
             type="button"
             role="tab"
             aria-selected={gender === g}
+            aria-controls={gridId}
+            tabIndex={rovingTabIndex(index, GENDERS.indexOf(gender))}
+            onKeyDown={rovingKeyDown(index, GENDERS.length, (i) => setGender(GENDERS[i]!))}
             className={`${styles.tab} ${gender === g ? styles.tabActive : ''}`}
             onClick={() => setGender(g)}
           >
@@ -63,13 +70,15 @@ export function GalleryView(): React.ReactElement {
         ))}
       </div>
 
-      <div className={styles.grid} role="radiogroup" aria-label={t('hairstyleRadioGroupLabel')}>
-        {list.map((style) => (
+      <div id={gridId} className={styles.grid} role="radiogroup" aria-label={t('hairstyleRadioGroupLabel')}>
+        {list.map((style, index) => (
           <button
             key={style.id}
             type="button"
             role="radio"
             aria-checked={selectedStyleId === style.id}
+            tabIndex={rovingTabIndex(index, list.findIndex((s) => s.id === selectedStyleId))}
+            onKeyDown={rovingKeyDown(index, list.length, (i) => setSelectedStyleId(list[i]!.id))}
             className={`${styles.card} ${selectedStyleId === style.id ? styles.cardSelected : ''}`}
             onClick={() => setSelectedStyleId(style.id)}
           >
