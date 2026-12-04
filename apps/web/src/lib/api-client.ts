@@ -18,6 +18,7 @@ import type {
   AdSession,
   ApiResponse,
   BillingBalance,
+  ClientEventInput,
   DeleteAllGenerationsResult,
   ErrorCode,
   GenerationListPage,
@@ -151,6 +152,15 @@ export const api = {
   },
 
   getBalance: () => request<BillingBalance>('/api/billing/balance'),
+
+  /** M1-11: one product event; keepalive so it survives navigation. */
+  trackEvent: (event: ClientEventInput) =>
+    request<{ accepted: true }>('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(event),
+      keepalive: true,
+    }),
 
   // ==========================================================================
   // Day 6 — rewarded ads

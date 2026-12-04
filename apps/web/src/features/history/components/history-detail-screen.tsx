@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { Generation } from '@styleme/shared';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
+import { track } from '@/lib/analytics';
 import { useAppStore } from '@/lib/app-store';
 import {
   fetchResultBlob,
@@ -95,6 +96,7 @@ export function HistoryDetailScreen(): React.ReactElement {
     setActionError(null);
     try {
       saveBlob(await fetchResultBlob(resultUrl), resultFileName(displayName));
+      track({ name: 'download', from: 'history' });
     } catch {
       setActionError(t('downloadFailed'));
     }
@@ -111,6 +113,7 @@ export function HistoryDetailScreen(): React.ReactElement {
         title: t('shareTitle'),
         text: t('shareText', { styleName: displayName }),
       });
+      track({ name: 'share', from: 'history' });
     } catch (err) {
       // The user closing the share sheet is not an error.
       if (!(err instanceof DOMException && err.name === 'AbortError')) {

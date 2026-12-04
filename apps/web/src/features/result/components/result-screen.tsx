@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { track } from '@/lib/analytics';
 import { useAppStore } from '@/lib/app-store';
+import { publicEnv } from '@/lib/env';
 import {
   fetchResultBlob,
   resultFileName,
@@ -54,6 +56,7 @@ export function ResultScreen(): React.ReactElement {
     setActionError(null);
     try {
       saveBlob(await fetchResultBlob(resultUrl), resultFileName(styleName ?? 'result'));
+      track({ name: 'download', from: 'result' });
     } catch {
       setActionError(t('downloadFailed'));
     }
@@ -70,6 +73,7 @@ export function ResultScreen(): React.ReactElement {
         title: t('shareTitle'),
         text: styleName ? t('shareTextWithStyle', { styleName }) : t('shareTextGeneric'),
       });
+      track({ name: 'share', from: 'result' });
     } catch (err) {
       // The user closing the share sheet is not an error.
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
@@ -147,6 +151,16 @@ export function ResultScreen(): React.ReactElement {
         <button type="button" className={styles.linkButton} onClick={reset}>
           {t('useAnotherPhoto')}
         </button>
+        {publicEnv.NEXT_PUBLIC_FEEDBACK_URL && (
+          <a
+            className={styles.linkButton}
+            href={publicEnv.NEXT_PUBLIC_FEEDBACK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('feedback')}
+          </a>
+        )}
       </div>
     </div>
   );

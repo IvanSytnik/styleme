@@ -200,7 +200,8 @@
     "useAnotherPhoto": "Anderes Foto verwenden",
     "imageUnavailable": "Das Bild konnte nicht geladen werden",
     "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
-    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut."
+    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut.",
+    "feedback": "Feedback senden"
   },
   "errors": {
     "generic": {
@@ -305,7 +306,8 @@
       "de": "Deutsch",
       "uk": "Українська",
       "ru": "Русский"
-    }
+    },
+    "feedback": "Feedback"
   },
   "rewards": {
     "comingSoonTitle": "Demnächst — Werbung ansehen für zusätzliche Generierungen",
@@ -393,7 +395,7 @@
     "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut.",
     "deleteAll": {
       "button": "Alle meine Daten löschen",
-      "explain": "Entfernt alle Ihre generierten Bilder und eigenen Beschreibungen von unseren Servern. Dies kann nicht rückgängig gemacht werden.",
+      "explain": "Entfernt alle Ihre generierten Bilder, eigenen Beschreibungen und Ihren Nutzungsverlauf von unseren Servern. Dies kann nicht rückgängig gemacht werden.",
       "confirm": "Ja, alles löschen",
       "deleting": "Wird gelöscht…",
       "done": "Alle Ihre Daten wurden gelöscht",

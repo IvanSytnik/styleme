@@ -5,6 +5,7 @@ import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { Toaster } from 'sonner';
 
+import { AnalyticsBridge } from '@/lib/analytics';
 import { AuthProvider, AuthTokenBridge } from '@/lib/auth-provider';
 import { publicEnv } from '@/lib/env';
 import { QueryProvider } from '@/lib/query-provider';
@@ -108,6 +109,7 @@ export default async function LocaleLayout({ children, params }: Props): Promise
           <ThemeProvider>
             <AuthProvider>
               <AuthTokenBridge />
+              <AnalyticsBridge />
               <QueryProvider>
                 {children}
                 <Toaster

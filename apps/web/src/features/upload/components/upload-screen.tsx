@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { track } from '@/lib/analytics';
 import { ImageDecodeError, resizeImage } from '@/lib/image-resize';
 import { useAppStore } from '@/lib/app-store';
 import { isHeic, SOURCE_ACCEPT, validateSourceFile } from '@/lib/validate-source-file';
@@ -26,6 +27,9 @@ import styles from './upload-screen.module.css';
  * insecure origin, or the camera failed). HEIC is accepted; if this browser
  * can't decode it, the error says so instead of a generic failure.
  */
+/** How the main photo arrived (the `upload` event's `source`, M1-11). */
+type UploadSource = 'file' | 'drop' | 'camera' | 'native_camera';
+
 export function UploadScreen(): React.ReactElement {
   const t = useTranslations('upload');
   const setImage = useAppStore((s) => s.setImage);
@@ -39,7 +43,7 @@ export function UploadScreen(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
 
-  async function handleFile(file: File): Promise<void> {
+  async function handleFile(file: File, source: UploadSource): Promise<void> {
     setError(null);
 
     const problem = validateSourceFile(file);
@@ -64,6 +68,7 @@ export function UploadScreen(): React.ReactElement {
         height: resized.height,
       });
       setScreen('catalog');
+      track({ name: 'upload', source });
     } catch (err) {
       // resizeImage() throws English diagnostics (decode/encode failures);
       // the user only ever sees the dictionary text (UX-03).
@@ -73,18 +78,20 @@ export function UploadScreen(): React.ReactElement {
     }
   }
 
-  function onFileChange(e: React.ChangeEvent<HTMLInputElement>): void {
-    const file = e.target.files?.[0];
-    if (file) void handleFile(file);
-    // Reset input so re-selecting the same file fires onChange again.
-    e.target.value = '';
+  function onFileChange(source: UploadSource) {
+    return (e: React.ChangeEvent<HTMLInputElement>): void => {
+      const file = e.target.files?.[0];
+      if (file) void handleFile(file, source);
+      // Reset input so re-selecting the same file fires onChange again.
+      e.target.value = '';
+    };
   }
 
   function onDrop(e: React.DragEvent<HTMLDivElement>): void {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file) void handleFile(file);
+    if (file) void handleFile(file, 'drop');
   }
 
   return (
@@ -146,7 +153,7 @@ export function UploadScreen(): React.ReactElement {
         type="file"
         accept={SOURCE_ACCEPT}
         data-testid="photo-file-input"
-        onChange={onFileChange}
+        onChange={onFileChange('file')}
         className={styles.hiddenInput}
         aria-hidden="true"
         tabIndex={-1}
@@ -158,7 +165,7 @@ export function UploadScreen(): React.ReactElement {
         accept="image/*"
         capture="user"
         data-testid="photo-camera-input"
-        onChange={onFileChange}
+        onChange={onFileChange('native_camera')}
         className={styles.hiddenInput}
         aria-hidden="true"
         tabIndex={-1}
@@ -169,7 +176,7 @@ export function UploadScreen(): React.ReactElement {
           onClose={() => setCameraOpen(false)}
           onCapture={(file) => {
             setCameraOpen(false);
-            void handleFile(file);
+            void handleFile(file, 'camera');
           }}
           onFallback={() => {
             setCameraOpen(false);

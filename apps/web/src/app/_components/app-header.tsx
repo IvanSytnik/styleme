@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { api } from '@/lib/api-client';
 import { useAppStore } from '@/lib/app-store';
 import { useAuth } from '@/lib/auth-provider';
+import { publicEnv } from '@/lib/env';
 import { ThemeSwitcher } from '@/features/theme/components/theme-switcher';
 import { LanguageSwitcher } from '@/features/theme/components/language-switcher';
 import { WatchAdButton } from '@/features/rewards/components/watch-ad-button';
@@ -92,6 +93,18 @@ export function AppHeader(): React.ReactElement {
           )}
 
           <WatchAdButton />
+
+          {publicEnv.NEXT_PUBLIC_FEEDBACK_URL && (
+            <a
+              className={styles.historyButton}
+              href={publicEnv.NEXT_PUBLIC_FEEDBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span aria-hidden="true">💬</span>
+              <span className={styles.historyLabel}>{t('feedback')}</span>
+            </a>
+          )}
 
           <LanguageSwitcher />
 

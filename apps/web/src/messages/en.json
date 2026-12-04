@@ -200,7 +200,8 @@
     "useAnotherPhoto": "Use another photo",
     "imageUnavailable": "Couldn't load the image",
     "downloadFailed": "Couldn't download the image. Please try again.",
-    "shareFailed": "Couldn't share the image. Please try again."
+    "shareFailed": "Couldn't share the image. Please try again.",
+    "feedback": "Send feedback"
   },
   "errors": {
     "generic": {
@@ -305,7 +306,8 @@
       "de": "Deutsch",
       "uk": "Українська",
       "ru": "Русский"
-    }
+    },
+    "feedback": "Feedback"
   },
   "rewards": {
     "comingSoonTitle": "Coming soon — watch ads to earn extra generations",
@@ -393,7 +395,7 @@
     "shareFailed": "Couldn't share the image. Please try again.",
     "deleteAll": {
       "button": "Delete all my data",
-      "explain": "Removes all your generated images and custom prompts from our servers. This can't be undone.",
+      "explain": "Removes all your generated images, custom prompts and usage history from our servers. This can't be undone.",
       "confirm": "Yes, delete everything",
       "deleting": "Deleting…",
       "done": "All your data has been deleted",

@@ -107,6 +107,7 @@
 }
 
 .linkButton {
+  text-decoration: none; /* also used on <a> (feedback link) */
   background: transparent;
   border: 0;
   color: var(--accent);

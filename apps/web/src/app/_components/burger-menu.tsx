@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { ThemeSwitcher } from '@/features/theme/components/theme-switcher';
 import { LanguageSwitcher } from '@/features/theme/components/language-switcher';
 import { WatchAdButton } from '@/features/rewards/components/watch-ad-button';
+import { publicEnv } from '@/lib/env';
 import { useIsClient } from '@/lib/use-is-client';
 
 import styles from './burger-menu.module.css';
@@ -162,6 +163,17 @@ export function BurgerMenu({
                 <WatchAdButton />
                 <LanguageSwitcher />
                 <ThemeSwitcher />
+                {publicEnv.NEXT_PUBLIC_FEEDBACK_URL && (
+                  <a
+                    className={styles.historyItem}
+                    href={publicEnv.NEXT_PUBLIC_FEEDBACK_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span aria-hidden="true">💬</span>
+                    <span>{t('feedback')}</span>
+                  </a>
+                )}
               </div>
             </div>
           </>,

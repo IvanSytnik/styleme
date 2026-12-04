@@ -28,6 +28,8 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_SENTRY_DSN: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
   /** Defaults to NODE_ENV. Set per Vercel environment (production / preview). */
   NEXT_PUBLIC_SENTRY_ENVIRONMENT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  /** M1-11: where "Feedback" links go (a form, not a personal address). Unset = no links. */
+  NEXT_PUBLIC_FEEDBACK_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
 });
 
 export const publicEnv = publicEnvSchema.parse({
@@ -38,6 +40,7 @@ export const publicEnv = publicEnvSchema.parse({
   NEXT_PUBLIC_AD_PROVIDER: process.env.NEXT_PUBLIC_AD_PROVIDER,
   NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
+  NEXT_PUBLIC_FEEDBACK_URL: process.env.NEXT_PUBLIC_FEEDBACK_URL,
 });
 
 export const sentryEnvironment = publicEnv.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? process.env.NODE_ENV;
