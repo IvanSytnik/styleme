@@ -9,6 +9,8 @@
  * M1-04 (UX-01): transform requests carry a client-side timeout
  * (LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS). When it fires, the caller gets a
  * retryable UPSTREAM_FAILED instead of a spinner that never ends.
+ * M1-13 (UX-03): a request that never reached the server (offline, DNS,
+ * CORS) throws NETWORK_ERROR, so the UI can say so in the user's language.
  */
 
 import { ERROR_CODES, LIMITS } from '@styleme/shared';
@@ -27,8 +29,14 @@ import type {
 import { getAuthToken } from './auth-provider';
 import { publicEnv } from './env';
 
+/** Codes the client raises itself; never sent by the api. */
+export const CLIENT_ERROR_CODES = {
+  NETWORK_ERROR: 'NETWORK_ERROR',
+} as const;
+export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[keyof typeof CLIENT_ERROR_CODES];
+
 export class ApiClientError extends Error {
-  readonly code: ErrorCode | string;
+  readonly code: ErrorCode | ClientErrorCode | string;
   readonly status: number;
   readonly details?: Record<string, unknown>;
 
@@ -75,7 +83,12 @@ async function fetchJson(
     res = await fetch(url, { ...fetchInit, headers, signal });
   } catch (err) {
     if (timeoutMs !== undefined && signal?.aborted) throw timeoutError(timeoutMs);
-    throw err;
+    // fetch() rejects only when no response arrived at all.
+    throw new ApiClientError({
+      code: CLIENT_ERROR_CODES.NETWORK_ERROR,
+      message: err instanceof Error ? err.message : 'Network request failed',
+      status: 0,
+    });
   }
 
   let body: unknown;

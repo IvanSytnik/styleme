@@ -58,12 +58,10 @@ export function UploadScreen(): React.ReactElement {
         height: resized.height,
       });
       setScreen('catalog');
-    } catch (err) {
-      // Note: err.message here comes from resizeImage() (lib/image-resize.ts,
-      // not reviewed in this pack) — if it throws localized-looking English
-      // text, this fallback will leak it untranslated. Flagged as residual
-      // gap; see ADR-010 addendum.
-      setError(err instanceof Error ? err.message : t('genericError'));
+    } catch {
+      // resizeImage() throws English diagnostics (decode/encode failures);
+      // the user only ever sees the dictionary text (UX-03).
+      setError(t('genericError'));
     } finally {
       setIsProcessing(false);
     }

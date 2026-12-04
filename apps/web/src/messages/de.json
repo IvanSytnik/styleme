@@ -168,7 +168,9 @@
         "Kurzer Pixie-Cut, platinblond, leicht zerzaust",
         "Lange, gestufte Haare mit Curtain Bangs, warmes Kastanienbraun",
         "Schulterlange Locken, tiefes Kupferrot, mit weichem Mittelscheitel"
-      ]
+      ],
+      "tooShort": "Bitte schreiben Sie mindestens {min} Zeichen.",
+      "tooLong": "Bitte höchstens {max} Zeichen."
     }
   },
   "processing": {
@@ -201,7 +203,7 @@
   "errors": {
     "generic": {
       "title": "Etwas ist schiefgelaufen",
-      "unexpectedBody": "Unerwarteter Fehler"
+      "body": "Etwas Unerwartetes ist passiert. Bitte versuchen Sie es erneut."
     },
     "QUOTA_EXCEEDED": {
       "title": "Keine Credits mehr",
@@ -229,7 +231,7 @@
     },
     "FILE_TOO_LARGE": {
       "title": "Bild zu groß",
-      "body": "Bitte verwenden Sie ein Bild unter 10 MB. Wir passen die Größe für Sie an."
+      "body": "Dieses Foto ist zu groß für die Verarbeitung. Bitte versuchen Sie ein anderes Foto."
     },
     "UNSUPPORTED_MIME": {
       "title": "Nicht unterstütztes Format",
@@ -250,6 +252,30 @@
     "AD_CAP_REACHED": {
       "title": "Tageslimit für Werbung erreicht",
       "body": "Sie haben heute die maximale Anzahl an Werbungen angesehen. Kommen Sie morgen für mehr wieder!"
+    },
+    "INVALID_STYLE_ID": {
+      "title": "Stil nicht verfügbar",
+      "body": "Diese Frisur ist nicht verfügbar. Bitte wählen Sie eine andere."
+    },
+    "FORBIDDEN": {
+      "title": "Nicht erlaubt",
+      "body": "Sie haben keinen Zugriff darauf."
+    },
+    "NOT_FOUND": {
+      "title": "Nicht gefunden",
+      "body": "Wir konnten nicht finden, wonach Sie suchen."
+    },
+    "INTERNAL_ERROR": {
+      "title": "Etwas ist schiefgelaufen",
+      "body": "Bei uns ist etwas schiefgelaufen. Bitte versuchen Sie es erneut."
+    },
+    "CONFIG_MISSING": {
+      "title": "Vorübergehend nicht verfügbar",
+      "body": "Diese Funktion ist gerade nicht verfügbar. Bitte versuchen Sie es später erneut."
+    },
+    "NETWORK_ERROR": {
+      "title": "Keine Verbindung",
+      "body": "StyleMe ist nicht erreichbar. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
     },
     "boundary": {
       "body": "Diese Ansicht funktioniert wegen eines unerwarteten Fehlers nicht mehr.",
@@ -348,6 +374,17 @@
       "deleting": "Wird gelöscht…",
       "done": "Alle Ihre Daten wurden gelöscht",
       "failed": "Ihre Daten konnten nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    },
+    "deleteToast": {
+      "done": "Gelöscht",
+      "alreadyDeleted": "Das wurde bereits gelöscht.",
+      "failed": "Löschen fehlgeschlagen. Bitte versuchen Sie es erneut."
+    },
+    "regenerateToast": {
+      "preset": "Laden Sie ein Foto hoch, um „{name}“ erneut auszuprobieren.",
+      "presetUnknown": "Laden Sie ein Foto hoch, um diesen Stil erneut auszuprobieren.",
+      "custom": "Laden Sie ein Foto hoch, um diese Beschreibung erneut auszuprobieren.",
+      "reference": "Laden Sie ein Foto hoch und wählen Sie eine Referenz, um es erneut zu versuchen."
     }
   },
   "theme": {

@@ -17,7 +17,9 @@
 
 import type { useTranslations } from 'next-intl';
 
-import { ApiClientError } from './api-client';
+import type { ErrorCode } from '@styleme/shared';
+
+import { ApiClientError, CLIENT_ERROR_CODES, type ClientErrorCode } from './api-client';
 
 export interface DisplayableError {
   title: string;
@@ -34,45 +36,51 @@ interface ErrorBehavior {
   needsCredits: boolean;
 }
 
-const BEHAVIOR: Record<string, ErrorBehavior> = {
+/**
+ * Every code the client can see, server or client side. Typed as a full
+ * Record so a new ERROR_CODES entry fails typecheck until it gets a
+ * behaviour here and `errors.<code>` strings in all four locales (UX-03).
+ */
+const BEHAVIOR: Record<ErrorCode | ClientErrorCode, ErrorBehavior> = {
   QUOTA_EXCEEDED: { retryable: false, needsCredits: true },
   RATE_LIMITED: { retryable: true, needsCredits: false },
   UPSTREAM_FAILED: { retryable: true, needsCredits: false },
   SERVICE_UNAVAILABLE: { retryable: true, needsCredits: false },
   VALIDATION_FAILED: { retryable: false, needsCredits: false },
   INVALID_IMAGE: { retryable: false, needsCredits: false },
+  INVALID_STYLE_ID: { retryable: false, needsCredits: false },
   FILE_TOO_LARGE: { retryable: false, needsCredits: false },
   UNSUPPORTED_MIME: { retryable: false, needsCredits: false },
   UNAUTHORIZED: { retryable: false, needsCredits: false },
+  FORBIDDEN: { retryable: false, needsCredits: false },
+  NOT_FOUND: { retryable: false, needsCredits: false },
+  INTERNAL_ERROR: { retryable: true, needsCredits: false },
+  CONFIG_MISSING: { retryable: false, needsCredits: false },
   NOT_IMPLEMENTED: { retryable: false, needsCredits: false },
   AD_SESSION_INVALID: { retryable: true, needsCredits: false },
   AD_CAP_REACHED: { retryable: false, needsCredits: false },
+  [CLIENT_ERROR_CODES.NETWORK_ERROR]: { retryable: true, needsCredits: false },
 };
 
-const KNOWN_CODES = new Set(Object.keys(BEHAVIOR));
+const isKnownCode = (code: string): code is keyof typeof BEHAVIOR =>
+  Object.prototype.hasOwnProperty.call(BEHAVIOR, code);
 
+/**
+ * Title and body always come from the dictionary. `err.message` is never
+ * shown: it is English server or browser text (UX-03).
+ */
 export function describeError(err: unknown, t: ErrorTranslator): DisplayableError {
-  if (err instanceof ApiClientError) {
-    if (KNOWN_CODES.has(err.code)) {
-      const behavior = BEHAVIOR[err.code]!;
-      return {
-        title: t(`${err.code}.title`),
-        body: t(`${err.code}.body`),
-        retryable: behavior.retryable,
-        needsCredits: behavior.needsCredits,
-      };
-    }
+  if (err instanceof ApiClientError && isKnownCode(err.code)) {
     return {
-      title: t('generic.title'),
-      body: err.message,
-      retryable: true,
-      needsCredits: false,
+      title: t(`${err.code}.title`),
+      body: t(`${err.code}.body`),
+      ...BEHAVIOR[err.code],
     };
   }
 
   return {
     title: t('generic.title'),
-    body: err instanceof Error ? err.message : t('generic.unexpectedBody'),
+    body: t('generic.body'),
     retryable: true,
     needsCredits: false,
   };

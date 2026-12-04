@@ -1,8 +1,9 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
-import type { Generation } from '@styleme/shared';
+import { HAIRSTYLES_UI_BY_ID, type Generation } from '@styleme/shared';
 
 import { useAppStore } from '@/lib/app-store';
 
@@ -32,6 +33,8 @@ export function useRegenerate(): (g: Generation) => void {
   const setSelectedStyleId = useAppStore((s) => s.setSelectedStyleId);
   const setCustomPrompt = useAppStore((s) => s.setCustomPrompt);
   const setReferenceImage = useAppStore((s) => s.setReferenceImage);
+  const t = useTranslations('history.regenerateToast');
+  const tPresets = useTranslations('catalog.hairstyle.presets');
 
   return (g: Generation) => {
     setMode(g.mode);
@@ -41,13 +44,18 @@ export function useRegenerate(): (g: Generation) => void {
 
     switch (g.mode) {
       case 'preset':
-        toast.info(`Upload a photo to try "${g.styleName}" again.`);
+        // Display name from the dictionary, never g.styleName (ADR-010).
+        toast.info(
+          g.styleId !== null && HAIRSTYLES_UI_BY_ID.has(g.styleId)
+            ? t('preset', { name: tPresets(`${g.styleId}.name`) })
+            : t('presetUnknown'),
+        );
         break;
       case 'custom':
-        toast.info('Upload a photo to try that description again.');
+        toast.info(t('custom'));
         break;
       case 'reference':
-        toast.info('Upload a photo and pick a reference to try again.');
+        toast.info(t('reference'));
         break;
     }
 

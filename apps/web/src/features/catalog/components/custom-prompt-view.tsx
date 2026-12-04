@@ -67,6 +67,13 @@ export function CustomPromptView(): React.ReactElement {
     setScreen('processing');
   });
 
+  // The schema's messages are English; show ours, keyed on the zod issue (UX-03).
+  const helpText = !errors.hairstyle
+    ? t('help')
+    : errors.hairstyle.type === 'too_big'
+      ? t('tooLong', { max: LIMITS.MAX_CUSTOM_PROMPT_LENGTH })
+      : t('tooShort', { min: LIMITS.MIN_CUSTOM_PROMPT_LENGTH });
+
   const counterDanger = length > LIMITS.MAX_CUSTOM_PROMPT_LENGTH;
   const counterWarning =
     length > LIMITS.MAX_CUSTOM_PROMPT_LENGTH * 0.9 && !counterDanger;
@@ -90,7 +97,7 @@ export function CustomPromptView(): React.ReactElement {
 
       <div className={styles.meta}>
         <span id="custom-prompt-help" className={styles.help}>
-          {errors.hairstyle?.message ?? t('help')}
+          {helpText}
         </span>
         <span
           id="custom-prompt-counter"

@@ -168,7 +168,9 @@
         "Short pixie cut, platinum blonde, slightly tousled",
         "Long layered hair with curtain bangs, warm chestnut brown",
         "Shoulder-length curls, deep auburn, with a soft middle parting"
-      ]
+      ],
+      "tooShort": "Please write at least {min} characters.",
+      "tooLong": "Please keep it to {max} characters or fewer."
     }
   },
   "processing": {
@@ -201,7 +203,7 @@
   "errors": {
     "generic": {
       "title": "Something went wrong",
-      "unexpectedBody": "Unexpected error"
+      "body": "Something unexpected happened. Please try again."
     },
     "QUOTA_EXCEEDED": {
       "title": "No credits left",
@@ -229,7 +231,7 @@
     },
     "FILE_TOO_LARGE": {
       "title": "Image too large",
-      "body": "Please use an image smaller than 10 MB. We'll resize it for you."
+      "body": "This photo is too large to process. Please try a different photo."
     },
     "UNSUPPORTED_MIME": {
       "title": "Unsupported format",
@@ -250,6 +252,30 @@
     "AD_CAP_REACHED": {
       "title": "Daily ad limit reached",
       "body": "You've watched the maximum number of ads for today. Come back tomorrow for more!"
+    },
+    "INVALID_STYLE_ID": {
+      "title": "Style not available",
+      "body": "This hairstyle isn't available. Please pick another one."
+    },
+    "FORBIDDEN": {
+      "title": "Not allowed",
+      "body": "You don't have access to this."
+    },
+    "NOT_FOUND": {
+      "title": "Not found",
+      "body": "We couldn't find what you were looking for."
+    },
+    "INTERNAL_ERROR": {
+      "title": "Something went wrong",
+      "body": "Something went wrong on our side. Please try again."
+    },
+    "CONFIG_MISSING": {
+      "title": "Temporarily unavailable",
+      "body": "This feature isn't available right now. Please try again later."
+    },
+    "NETWORK_ERROR": {
+      "title": "No connection",
+      "body": "We couldn't reach StyleMe. Check your internet connection and try again."
     },
     "boundary": {
       "body": "This screen stopped working because of an unexpected error.",
@@ -348,6 +374,17 @@
       "deleting": "Deleting…",
       "done": "All your data has been deleted",
       "failed": "Could not delete your data. Please try again."
+    },
+    "deleteToast": {
+      "done": "Deleted",
+      "alreadyDeleted": "This was already deleted.",
+      "failed": "Could not delete. Please try again."
+    },
+    "regenerateToast": {
+      "preset": "Upload a photo to try “{name}” again.",
+      "presetUnknown": "Upload a photo to try that style again.",
+      "custom": "Upload a photo to try that description again.",
+      "reference": "Upload a photo and pick a reference to try again."
     }
   },
   "theme": {
