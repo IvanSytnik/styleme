@@ -28,11 +28,11 @@ const SIGNED_URL_REFRESH_MS = LIMITS.RESULT_SIGNED_URL_TTL_SECONDS * 1000 - 10 *
  * reset (handled globally in AuthTokenBridge).
  */
 export function useGenerations() {
-  const { isReady } = useAuth();
+  const { isReady, authFailed } = useAuth();
 
   return useInfiniteQuery<GenerationListPage>({
     queryKey: ['generations', 'infinite'],
-    enabled: isReady,
+    enabled: isReady && !authFailed,
     initialPageParam: undefined,
     queryFn: ({ pageParam }) =>
       api.listGenerations({

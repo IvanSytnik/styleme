@@ -32,6 +32,8 @@ import { publicEnv } from './env';
 /** Codes the client raises itself; never sent by the api. */
 export const CLIENT_ERROR_CODES = {
   NETWORK_ERROR: 'NETWORK_ERROR',
+  /** No session could be started (see auth-provider `authFailed`). */
+  AUTH_FAILED: 'AUTH_FAILED',
 } as const;
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[keyof typeof CLIENT_ERROR_CODES];
 

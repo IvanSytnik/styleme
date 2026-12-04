@@ -2,11 +2,11 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
-import { api } from '@/lib/api-client';
+import { api, ApiClientError, CLIENT_ERROR_CODES } from '@/lib/api-client';
 import { useAppStore } from '@/lib/app-store';
-import { describeError } from '@/lib/error-messages';
+import { describeError, quotaResetSeconds } from '@/lib/error-messages';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
 import { useAuth } from '@/lib/auth-provider';
 
@@ -52,10 +52,30 @@ import styles from './processing-screen.module.css';
  * request ID deduplicated server-side. Tracked as a Future Improvement,
  * intentionally not bundled into this fix (different problem: this
  * fix is a React lifecycle bug, that would be an API-contract change).
+ *
+ * M1-14: the transform waits for a session and is not sent at all when
+ * none could be started (`authFailed`, UX-13); "Try again" then retries
+ * sign-in. The hint promises under a minute, then admits a slow start
+ * after SLOW_HINT_AFTER_MS (UX-08: cold starts measured at 42 s before
+ * the model even runs). A quota error says when free credits reset.
  */
+const SLOW_HINT_AFTER_MS = 30_000;
+
+const AUTH_FAILED_ERROR = new ApiClientError({
+  code: CLIENT_ERROR_CODES.AUTH_FAILED,
+  message: 'No session',
+  status: 0,
+});
+
+interface QuotaReset {
+  at: number;
+  now: number;
+}
+
 export function ProcessingScreen(): React.ReactElement {
   const t = useTranslations('processing');
   const tErrors = useTranslations('errors');
+  const format = useFormatter();
   const image = useAppStore((s) => s.image);
   const mode = useAppStore((s) => s.mode);
   const styleId = useAppStore((s) => s.selectedStyleId);
@@ -67,8 +87,10 @@ export function ProcessingScreen(): React.ReactElement {
 
   const styleName = useStyleDisplayName({ mode, styleId, customPrompt });
   const [renderError, setRenderError] = useState<unknown>(null);
-  const { isReady } = useAuth();
- 
+  const [quotaReset, setQuotaReset] = useState<QuotaReset | null>(null);
+  const [slow, setSlow] = useState(false);
+  const { isReady, authFailed, retryAuth } = useAuth();
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!image) throw new Error('Missing image');
@@ -103,6 +125,13 @@ export function ProcessingScreen(): React.ReactElement {
       // request resolved (E2E confirmed: server returned 403 in 119ms but
       // the screen stayed on "Creating your new look" forever). This is a
       // real production bug for quota-exceeded and upstream-failure paths.
+      // A quota error carries the current balance: keep the header honest.
+      if (error instanceof ApiClientError && error.code === 'QUOTA_EXCEEDED' && error.details?.balance) {
+        queryClient.setQueryData(['balance'], error.details.balance);
+      }
+      const resetIn = quotaResetSeconds(error);
+      const now = Date.now();
+      setQuotaReset(resetIn === null ? null : { at: now + resetIn * 1000, now });
       setRenderError(error);
     },
   });
@@ -112,20 +141,41 @@ export function ProcessingScreen(): React.ReactElement {
   const hasFiredRef = useRef(false);
 
   useEffect(() => {
-    if (!isReady) return;          // ← ждём готовности anon-сессии: без токена transform уходит анонимным → 401
+    // Wait for the session: without a token the transform goes out
+    // anonymous and 401s. No session at all → the auth error below.
+    if (!isReady || authFailed) return;
     if (hasFiredRef.current) return;
     hasFiredRef.current = true;
     mutation.mutate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady]);
+  }, [isReady, authFailed]);
 
-  if (renderError !== null) {
-    const err = describeError(renderError, tErrors);
+  const pending = renderError === null && !authFailed;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_HINT_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
+
+  const shownError = renderError ?? (isReady && authFailed ? AUTH_FAILED_ERROR : null);
+
+  if (shownError !== null) {
+    const err = describeError(shownError, tErrors);
     return (
       <div className={styles.screen}>
         <div className={styles.errorBox}>
           <h2 className={styles.errorTitle}>{err.title}</h2>
           <p className={styles.errorBody}>{err.body}</p>
+          {quotaReset && renderError !== null && (
+            <p className={styles.errorBody}>
+              {tErrors('QUOTA_EXCEEDED.resetsIn', {
+                when: format.relativeTime(quotaReset.at, quotaReset.now),
+              })}
+            </p>
+          )}
           <div className={styles.errorActions}>
             <button
               type="button"
@@ -139,7 +189,13 @@ export function ProcessingScreen(): React.ReactElement {
                 type="button"
                 className={styles.primaryButton}
                 onClick={() => {
+                  if (renderError === null) {
+                    // The auth error: start a session, then the effect fires.
+                    retryAuth();
+                    return;
+                  }
                   setRenderError(null);
+                  setQuotaReset(null);
                   mutation.mutate();
                 }}
               >
@@ -163,7 +219,9 @@ export function ProcessingScreen(): React.ReactElement {
       <div className={styles.progressTrack}>
         <div className={styles.progressBar} aria-hidden="true" />
       </div>
-      <p className={styles.hint}>{t('hint')}</p>
+      <p className={styles.hint} aria-live="polite">
+        {slow ? t('hintSlow') : t('hint')}
+      </p>
     </div>
   );
 }

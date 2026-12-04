@@ -60,6 +60,7 @@ const BEHAVIOR: Record<ErrorCode | ClientErrorCode, ErrorBehavior> = {
   AD_SESSION_INVALID: { retryable: true, needsCredits: false },
   AD_CAP_REACHED: { retryable: false, needsCredits: false },
   [CLIENT_ERROR_CODES.NETWORK_ERROR]: { retryable: true, needsCredits: false },
+  [CLIENT_ERROR_CODES.AUTH_FAILED]: { retryable: true, needsCredits: false },
 };
 
 const isKnownCode = (code: string): code is keyof typeof BEHAVIOR =>
@@ -84,4 +85,12 @@ export function describeError(err: unknown, t: ErrorTranslator): DisplayableErro
     retryable: true,
     needsCredits: false,
   };
+}
+
+/** Seconds until free credits reset, from a QUOTA_EXCEEDED error's details. */
+export function quotaResetSeconds(err: unknown): number | null {
+  if (!(err instanceof ApiClientError) || err.code !== 'QUOTA_EXCEEDED') return null;
+  const balance = err.details?.balance as { freeResetInSeconds?: unknown } | undefined;
+  const seconds = balance?.freeResetInSeconds;
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }

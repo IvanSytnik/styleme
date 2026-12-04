@@ -25,18 +25,20 @@ import styles from './app-header.module.css';
  * WatchAd / Language / Theme) is CSS-hidden and `BurgerMenu` — CSS-hidden
  * above 640px — takes over via its own drawer. See burger-menu.tsx for
  * the mount-duplication trade-off this implies.
+ * M1-14 (UX-07): the credit balance stays visible on phones (it used to be
+ * hidden below 640px).
  */
 export function AppHeader(): React.ReactElement {
   const t = useTranslations('header');
   const reset = useAppStore((s) => s.reset);
   const screen = useAppStore((s) => s.screen);
   const setScreen = useAppStore((s) => s.setScreen);
-  const { isReady } = useAuth();
+  const { isReady, authFailed } = useAuth();
 
   const balance = useQuery({
     queryKey: ['balance'],
     queryFn: () => api.getBalance(),
-    enabled: isReady,
+    enabled: isReady && !authFailed,
     staleTime: 30_000,
   });
 
@@ -58,6 +60,10 @@ export function AppHeader(): React.ReactElement {
         {balance.isSuccess && (
           <div className={styles.balance} aria-label={t('creditsAriaLabel')}>
             <span className={styles.balanceItem}>
+              {/* Phones: icon + numbers only; the labels don't fit at 320 px. */}
+              <span className={styles.balanceIcon} aria-hidden="true">
+                ✨
+              </span>
               <span className={styles.balanceLabel}>{t('freeLabel')}</span>
               <span className={styles.balanceValue}>
                 {balance.data.freeRemaining}/{balance.data.freeDaily}

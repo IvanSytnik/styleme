@@ -178,7 +178,8 @@
     "tryAgainButton": "Erneut versuchen",
     "photoAlt": "Ihr Foto",
     "title": "Ihr neuer Look entsteht",
-    "hint": "Dauert normalerweise 15–30 Sekunden…"
+    "hint": "Das dauert meist weniger als eine Minute…",
+    "hintSlow": "Wir arbeiten noch daran. Nach einer Pause kann der erste Look bis zu 2 Minuten dauern."
   },
   "result": {
     "shareTitle": "Mein neuer Look mit StyleMe",
@@ -207,7 +208,8 @@
     },
     "QUOTA_EXCEEDED": {
       "title": "Keine Credits mehr",
-      "body": "Sie haben alle kostenlosen Generierungen für heute genutzt. Schauen Sie eine Werbung an oder kommen Sie morgen wieder."
+      "body": "Sie haben heute alle kostenlosen Generierungen verbraucht.",
+      "resetsIn": "Die kostenlosen Generierungen werden {when} zurückgesetzt."
     },
     "RATE_LIMITED": {
       "title": "Zu schnell",
@@ -276,6 +278,10 @@
     "NETWORK_ERROR": {
       "title": "Keine Verbindung",
       "body": "StyleMe ist nicht erreichbar. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+    },
+    "AUTH_FAILED": {
+      "title": "Verbindung fehlgeschlagen",
+      "body": "Wir konnten Ihre Sitzung nicht starten. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
     },
     "boundary": {
       "body": "Diese Ansicht funktioniert wegen eines unerwarteten Fehlers nicht mehr.",

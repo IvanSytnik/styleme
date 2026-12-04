@@ -31,7 +31,7 @@ export function ThemeSwitcher(): React.ReactElement | null {
 
   const options: { value: Mode; label: string; icon: string }[] = [
     { value: 'light', label: t('light'), icon: '☀' },
-    { value: 'system', label: t('system'), icon: '⌥' },
+    { value: 'system', label: t('system'), icon: '◐' },
     { value: 'dark', label: t('dark'), icon: '☾' },
   ];
 

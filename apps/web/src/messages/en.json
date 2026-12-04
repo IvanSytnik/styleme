@@ -178,7 +178,8 @@
     "tryAgainButton": "Try again",
     "photoAlt": "Your photo",
     "title": "Creating your new look",
-    "hint": "Usually takes 15–30 seconds…"
+    "hint": "This usually takes under a minute…",
+    "hintSlow": "Still working. After a quiet spell the first look can take up to 2 minutes."
   },
   "result": {
     "shareTitle": "My new look with StyleMe",
@@ -207,7 +208,8 @@
     },
     "QUOTA_EXCEEDED": {
       "title": "No credits left",
-      "body": "You've used all your free generations for today. Watch an ad to earn more, or come back tomorrow."
+      "body": "You've used all your free generations for today.",
+      "resetsIn": "Free generations reset {when}."
     },
     "RATE_LIMITED": {
       "title": "Too fast",
@@ -276,6 +278,10 @@
     "NETWORK_ERROR": {
       "title": "No connection",
       "body": "We couldn't reach StyleMe. Check your internet connection and try again."
+    },
+    "AUTH_FAILED": {
+      "title": "Couldn't connect",
+      "body": "We couldn't start your session. Check your internet connection and try again."
     },
     "boundary": {
       "body": "This screen stopped working because of an unexpected error.",
