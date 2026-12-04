@@ -3,8 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e5e7eb);
+  background: var(--bg-1);
+  border: 1px solid var(--border-1);
   border-radius: 0.75rem;
   overflow: hidden;
   transition:
@@ -13,12 +13,12 @@
 }
 
 .card:hover {
-  border-color: var(--color-accent, #7c3aed);
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 
 .card:focus-within {
-  border-color: var(--color-accent, #7c3aed);
+  border-color: var(--accent);
 }
 
 .image {
@@ -26,7 +26,7 @@
   aspect-ratio: 1;
   object-fit: cover;
   display: block;
-  background: var(--color-surface-elevated, #f9fafb);
+  background: var(--bg-2);
 }
 
 .meta {
@@ -39,7 +39,7 @@
 .name {
   font-weight: 600;
   font-size: 0.875rem;
-  color: var(--color-text, #111);
+  color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -47,7 +47,7 @@
 
 .date {
   font-size: 0.75rem;
-  color: var(--color-text-muted, #6b7280);
+  color: var(--text-3);
 }
 
 .openButton {
@@ -62,7 +62,7 @@
 }
 
 .openButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 0.75rem;
 }

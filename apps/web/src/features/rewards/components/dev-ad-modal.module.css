@@ -17,7 +17,7 @@
   flex-direction: column;
   gap: 1rem;
   padding: 1.25rem;
-  background: var(--color-surface, #fff);
+  background: var(--bg-1);
   border-radius: 1rem;
   outline: none;
   position: relative;
@@ -28,7 +28,7 @@
   top: 0.75rem;
   right: 0.75rem;
   padding: 2px 8px;
-  background: #f59e0b;
+  background: var(--warning);
   color: #000;
   font-size: 0.65rem;
   font-weight: 700;
@@ -64,14 +64,14 @@
 .progressTrack {
   width: 100%;
   height: 6px;
-  background: var(--color-border, #e5e7eb);
+  background: var(--border-1);
   border-radius: 999px;
   overflow: hidden;
 }
 
 .progressBar {
   height: 100%;
-  background: linear-gradient(90deg, #7c3aed 0%, #a855f7 100%);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 100%);
   border-radius: 999px;
   transition: width 1s linear;
 }
@@ -80,7 +80,7 @@
   margin: 0;
   text-align: center;
   font-weight: 600;
-  color: var(--color-text, #111);
+  color: var(--text-1);
   font-variant-numeric: tabular-nums;
 }
 
@@ -91,7 +91,7 @@
 
 .claimButton {
   padding: 0.875rem 1.5rem;
-  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  background: var(--gradient);
   color: #fff;
   border: none;
   border-radius: 0.5rem;
@@ -103,25 +103,25 @@
 
 .claimButton:hover { transform: translateY(-1px); }
 .claimButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .dismissButton {
   padding: 0.625rem 1rem;
   background: transparent;
-  color: var(--color-text-muted, #6b7280);
-  border: 1px solid var(--color-border, #e5e7eb);
+  color: var(--text-3);
+  border: 1px solid var(--border-1);
   border-radius: 0.5rem;
   font-weight: 500;
   cursor: pointer;
 }
 
 .dismissButton:hover {
-  background: var(--color-surface-elevated, #f9fafb);
+  background: var(--bg-2);
 }
 
 .dismissButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

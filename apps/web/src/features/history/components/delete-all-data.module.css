@@ -4,20 +4,20 @@
   gap: 0.5rem;
   margin-top: 1.5rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--border-1, #e4e4e7);
+  border-top: 1px solid var(--border-1);
 }
 
 .title {
   margin: 0;
   font-size: 0.9375rem;
   font-weight: 600;
-  color: var(--text-1, #111827);
+  color: var(--text-1);
 }
 
 .explain {
   margin: 0;
   font-size: 0.875rem;
-  color: var(--text-3, #6b7280);
+  color: var(--text-3);
 }
 
 .actions {
@@ -37,31 +37,31 @@
 
 .button {
   background: transparent;
-  color: var(--danger, #dc2626);
-  border: 1px solid var(--danger, #dc2626);
+  color: var(--danger);
+  border: 1px solid var(--danger);
 }
 
 .button:hover {
-  background: var(--danger-soft, rgba(220, 38, 38, 0.08));
+  background: var(--danger-soft);
 }
 
 .confirm {
-  background: var(--danger, #dc2626);
+  background: var(--danger);
   color: #fff;
-  border: 1px solid var(--danger, #dc2626);
+  border: 1px solid var(--danger);
   font-weight: 600;
 }
 
 .cancel {
   background: transparent;
-  color: var(--text-3, #6b7280);
-  border: 1px solid var(--border-1, #e4e4e7);
+  color: var(--text-3);
+  border: 1px solid var(--border-1);
 }
 
 .button:focus-visible,
 .confirm:focus-visible,
 .cancel:focus-visible {
-  outline: 2px solid var(--danger, #dc2626);
+  outline: 2px solid var(--danger);
   outline-offset: 2px;
 }
 
