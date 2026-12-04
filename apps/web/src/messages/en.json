@@ -340,7 +340,15 @@
     },
     "imageUnavailable": "Image no longer available",
     "downloadFailed": "Couldn't download the image. Please try again.",
-    "shareFailed": "Couldn't share the image. Please try again."
+    "shareFailed": "Couldn't share the image. Please try again.",
+    "deleteAll": {
+      "button": "Delete all my data",
+      "explain": "Removes all your generated images and custom prompts from our servers. This can't be undone.",
+      "confirm": "Yes, delete everything",
+      "deleting": "Deleting…",
+      "done": "All your data has been deleted",
+      "failed": "Could not delete your data. Please try again."
+    }
   },
   "theme": {
     "ariaLabel": "Theme",

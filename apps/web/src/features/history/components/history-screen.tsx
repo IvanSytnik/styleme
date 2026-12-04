@@ -7,6 +7,7 @@ import { useAppStore } from '@/lib/app-store';
 
 import { useGenerations } from '../api/use-generations';
 
+import { DeleteAllData } from './delete-all-data';
 import { HistoryCard } from './history-card';
 
 import styles from './history-screen.module.css';
@@ -19,6 +20,7 @@ import styles from './history-screen.module.css';
  * pattern — no manual scroll listeners, no throttling headaches.
  *
  * Day 7: strings moved to i18n (`history.*`).
+ * M1-09: "Delete all my data" at the end of a populated list.
  */
 export function HistoryScreen(): React.ReactElement {
   const t = useTranslations('history');
@@ -158,6 +160,8 @@ export function HistoryScreen(): React.ReactElement {
           {t('end')}
         </p>
       )}
+
+      <DeleteAllData />
     </section>
   );
 }

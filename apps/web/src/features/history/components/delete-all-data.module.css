@@ -1,0 +1,72 @@
+.zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-1, #e4e4e7);
+}
+
+.title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1, #111827);
+}
+
+.explain {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-3, #6b7280);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.button,
+.confirm,
+.cancel {
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button {
+  background: transparent;
+  color: var(--danger, #dc2626);
+  border: 1px solid var(--danger, #dc2626);
+}
+
+.button:hover {
+  background: var(--danger-soft, rgba(220, 38, 38, 0.08));
+}
+
+.confirm {
+  background: var(--danger, #dc2626);
+  color: #fff;
+  border: 1px solid var(--danger, #dc2626);
+  font-weight: 600;
+}
+
+.cancel {
+  background: transparent;
+  color: var(--text-3, #6b7280);
+  border: 1px solid var(--border-1, #e4e4e7);
+}
+
+.button:focus-visible,
+.confirm:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--danger, #dc2626);
+  outline-offset: 2px;
+}
+
+.button:disabled,
+.confirm:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

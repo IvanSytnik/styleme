@@ -16,6 +16,7 @@ import type {
   AdSession,
   ApiResponse,
   BillingBalance,
+  DeleteAllGenerationsResult,
   ErrorCode,
   GenerationListPage,
   HairstyleListItem,
@@ -198,4 +199,8 @@ export const api = {
 
   deleteGeneration: (id: string) =>
     request<{ deleted: true }>(`/api/generations/${id}`, { method: 'DELETE' }),
+
+  /** M1-09: erase all of the caller's results (images + prompts). */
+  deleteAllGenerations: () =>
+    request<DeleteAllGenerationsResult>('/api/generations', { method: 'DELETE' }),
 };
