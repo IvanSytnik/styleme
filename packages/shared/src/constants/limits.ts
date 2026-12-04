@@ -52,6 +52,11 @@ export const LIMITS = {
   /** Lifetime of the signed URLs the API hands out for stored results. */
   RESULT_SIGNED_URL_TTL_SECONDS: 60 * 60,
   /**
+   * Results (image + prompt) are erased this many days after creation
+   * (decision D-10); a content-free billing stub of the row remains.
+   */
+  RESULT_RETENTION_DAYS: 30,
+  /**
    * Client-side ceiling on a transform request. Must exceed
    * UPSTREAM_DEADLINE_MS + PERSIST_RESULT_TIMEOUT_MS by enough to cover an
    * API cold start (~45 s on the Render free tier), upload and the DB write,

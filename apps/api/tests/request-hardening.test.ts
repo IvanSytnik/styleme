@@ -53,7 +53,8 @@ vi.mock('../src/lib/redis', () => ({ redis: stubs.redis }));
 vi.mock('../src/db/generations', () => ({
   insertGeneration: stubs.insertGeneration,
   listGenerations: vi.fn(),
-  softDeleteGeneration: vi.fn(),
+  deleteGeneration: vi.fn(),
+  deleteAllGenerations: vi.fn(),
 }));
 vi.mock('replicate', () => ({
   default: class {

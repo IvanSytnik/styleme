@@ -2,7 +2,11 @@
  * Generations routes.
  *
  *   GET    /api/generations          — cursor-paginated feed
- *   DELETE /api/generations/:id      — soft delete
+ *   DELETE /api/generations          — erase all of the caller's results (M1-09)
+ *   DELETE /api/generations/:id      — erase one result (M1-09)
+ *
+ * Deleting removes the image from Storage at once and erases the row's
+ * content; a content-free billing stub remains (see db/generations.ts).
  *
  * Auth-required. Users only see their own rows (enforced at both the
  * DB query level and via RLS).
@@ -14,10 +18,11 @@ import {
   ERROR_CODES,
   listGenerationsQuerySchema,
   type ApiResponse,
+  type DeleteAllGenerationsResult,
   type GenerationListPage,
 } from '@styleme/shared';
 
-import { listGenerations, softDeleteGeneration } from '../db/generations';
+import { deleteAllGenerations, deleteGeneration, listGenerations } from '../db/generations';
 import { HttpError } from '../middleware/error-handler';
 import { requireAuth } from '../middleware/auth';
 
@@ -61,6 +66,23 @@ generationsRouter.get(
 );
 
 // ============================================================================
+// DELETE /api/generations — "delete all my data"
+// ============================================================================
+
+generationsRouter.delete(
+  '/api/generations',
+  requireAuth,
+  async (req: Request, res: Response<ApiResponse<DeleteAllGenerationsResult>>, next: NextFunction) => {
+    try {
+      const deleted = await deleteAllGenerations(req.user!.id);
+      res.json({ success: true, data: { deleted } });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ============================================================================
 // DELETE /api/generations/:id
 // ============================================================================
 
@@ -78,7 +100,7 @@ generationsRouter.delete(
         );
       }
 
-      const ok = await softDeleteGeneration(req.user!.id, id);
+      const ok = await deleteGeneration(req.user!.id, id);
       if (!ok) {
         // Either the row doesn't exist, was already deleted, or belongs to
         // another user. All three are indistinguishable to a caller — 404.

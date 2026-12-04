@@ -17,12 +17,15 @@
  * signed URLs, or null for images that are gone (lib/result-storage.ts).
  * The caller now supplies the id, because the Storage object is named
  * after it before the row exists.
+ * M1-09: delete = remove the Storage object, then scrub_generations() the
+ * row (content erased, billing stub kept, see the migration). Used for a
+ * single row, for "delete all my data", and by the retention sweep.
  */
 
 import type { CatalogDomain, Generation, GenerationMode } from '@styleme/shared';
 
 import { decodeCursor, encodeCursor } from '../lib/cursor';
-import { resolveResultUrls } from '../lib/result-storage';
+import { removeResultObjects, resolveResultUrls } from '../lib/result-storage';
 import { supabaseAdmin } from '../lib/supabase';
 import { logger } from '../logger';
 
@@ -89,7 +92,7 @@ interface GenerationRow {
   style_id: number | null;
   style_name: string;
   custom_prompt: string | null;
-  result_url: string;
+  result_url: string | null;
   result_path: string | null;
   cost_cents: number;
   created_at: string;
@@ -175,22 +178,39 @@ export async function listGenerations(
 }
 
 // ============================================================================
-// Soft delete
+// Delete (M1-09)
 // ============================================================================
 
+/** Rows handled per Storage remove + scrub round trip. */
+export const DELETE_BATCH_SIZE = 100;
+
+interface ContentRow {
+  id: string;
+  result_path: string | null;
+}
+
+/** Remove the batch's objects, then erase the rows. Returns rows scrubbed. */
+async function eraseRows(rows: readonly ContentRow[]): Promise<number> {
+  if (!supabaseAdmin || rows.length === 0) return 0;
+  // Objects first: if Storage fails, the paths stay on the rows and a retry
+  // (or the next retention sweep) can still find them.
+  await removeResultObjects(rows.flatMap((r) => (r.result_path ? [r.result_path] : [])));
+  const { data, error } = await supabaseAdmin.rpc('scrub_generations', {
+    p_ids: rows.map((r) => r.id),
+  });
+  if (error) throw new Error('Failed to scrub generations', { cause: error });
+  return typeof data === 'number' ? data : rows.length;
+}
+
 /**
- * Marks the row as deleted. Returns `true` iff a row was actually updated —
- * so the caller can distinguish "user tried to delete someone else's row
- * or a nonexistent id" (returns false / 404) from success.
+ * Delete one of the user's generations. Returns `false` when there is no
+ * such visible row (nonexistent, already deleted, or someone else's) —
+ * indistinguishable to the caller, so the route answers 404 for all three.
  *
- * We use `.eq('user_id', userId)` even though RLS would enforce it — belt
- * and suspenders. If the service-role config is ever removed and this
- * runs through anon-key + RLS, the query still behaves.
+ * `.eq('user_id', userId)` even though RLS would enforce it — belt and
+ * suspenders; the service role bypasses RLS.
  */
-export async function softDeleteGeneration(
-  userId: string,
-  id: string,
-): Promise<boolean> {
+export async function deleteGeneration(userId: string, id: string): Promise<boolean> {
   if (!supabaseAdmin) {
     logger.warn('[generations] Supabase not configured — nothing to delete');
     return false;
@@ -198,15 +218,55 @@ export async function softDeleteGeneration(
 
   const { data, error } = await supabaseAdmin
     .from('generations')
-    .update({ deleted_at: new Date().toISOString() })
+    .select('id, result_path')
     .eq('user_id', userId)
     .eq('id', id)
     .is('deleted_at', null)
-    .select('id');
+    .maybeSingle();
+  if (error) throw new Error('Failed to look up generation', { cause: error });
+  if (!data) return false;
 
-  if (error) {
-    throw new Error('Failed to delete generation', { cause: error });
+  await eraseRows([data as ContentRow]);
+  return true;
+}
+
+/**
+ * "Delete all my data": erase every row of the user's that still holds
+ * content, including rows soft-deleted before M1-09. Returns rows erased.
+ */
+export async function deleteAllGenerations(userId: string): Promise<number> {
+  if (!supabaseAdmin) return 0;
+
+  let total = 0;
+  for (;;) {
+    const { data, error } = await supabaseAdmin
+      .from('generations')
+      .select('id, result_path')
+      .eq('user_id', userId)
+      .not('result_url', 'is', null)
+      .limit(DELETE_BATCH_SIZE);
+    if (error) throw new Error('Failed to list generations for deletion', { cause: error });
+    const rows = (data ?? []) as ContentRow[];
+    if (rows.length === 0) return total;
+    total += await eraseRows(rows);
+    if (rows.length < DELETE_BATCH_SIZE) return total;
   }
+}
 
-  return (data ?? []).length > 0;
+/**
+ * Retention: erase up to `limit` rows created before `cutoff` that still
+ * hold content, oldest first. Returns rows erased (0 = nothing left).
+ */
+export async function eraseGenerationsCreatedBefore(cutoff: Date, limit: number): Promise<number> {
+  if (!supabaseAdmin) return 0;
+
+  const { data, error } = await supabaseAdmin
+    .from('generations')
+    .select('id, result_path')
+    .not('result_url', 'is', null)
+    .lt('created_at', cutoff.toISOString())
+    .order('created_at', { ascending: true })
+    .limit(limit);
+  if (error) throw new Error('Failed to list expired generations', { cause: error });
+  return eraseRows((data ?? []) as ContentRow[]);
 }

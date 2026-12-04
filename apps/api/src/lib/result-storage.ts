@@ -88,6 +88,17 @@ export async function persistResult(input: PersistResultInput): Promise<string |
   }
 }
 
+/**
+ * Delete stored result objects. Throws if Storage reports an error, so the
+ * caller does not scrub (forget) a path whose object may still exist.
+ * Paths that no longer exist are not an error.
+ */
+export async function removeResultObjects(paths: readonly string[]): Promise<void> {
+  if (!supabaseAdmin || paths.length === 0) return;
+  const { error } = await supabaseAdmin.storage.from(RESULTS_BUCKET).remove([...paths]);
+  if (error) throw new Error('Storage remove failed', { cause: error });
+}
+
 /** Signed URLs for stored results, keyed by path. Missing = could not sign. */
 export async function signResultPaths(paths: readonly string[]): Promise<Map<string, string>> {
   const signed = new Map<string, string>();

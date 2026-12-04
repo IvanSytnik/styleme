@@ -114,3 +114,9 @@ export interface GenerationListPage {
   items: Generation[];
   nextCursor: string | null;
 }
+
+/** DELETE /api/generations — erase all of the caller's results (M1-09). */
+export interface DeleteAllGenerationsResult {
+  /** Rows whose content was erased by this call. */
+  deleted: number;
+}
