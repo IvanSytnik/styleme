@@ -4,6 +4,8 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 import { assertNoProductionHosts } from '@styleme/shared/env-guard';
 
+import { securityHeaders } from './src/lib/security-headers';
+
 // Outside production builds (next dev, E2E), refuse to start against the
 // production Supabase project (ADR-013). `next build` runs with
 // NODE_ENV=production, so deploys are unaffected.
@@ -17,8 +19,23 @@ const nextConfig: NextConfig = {
   // Transpile workspace packages — shared types/constants live there.
   transpilePackages: ['@styleme/shared'],
 
-  // We will tighten this in Phase 0 when CSP and security headers land.
   reactStrictMode: true,
+
+  // M1-17 (SEC-04): CSP, Permissions-Policy and friends on every response.
+  // NEXT_PUBLIC_* are build-time values, so the policy matches the bundle.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: securityHeaders({
+          apiUrl: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001',
+          supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+          sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+          isDev: process.env.NODE_ENV !== 'production',
+        }),
+      },
+    ];
+  },
 };
 
 // Wave E. Build-time only: injects the release and, when SENTRY_AUTH_TOKEN is
