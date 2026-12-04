@@ -398,5 +398,14 @@
     "light": "Light",
     "system": "System",
     "dark": "Dark"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page doesn't exist. It may have moved, or the link is wrong.",
+    "home": "Go to StyleMe"
+  },
+  "meta": {
+    "title": "StyleMe — AI Hairstyle Try-On",
+    "description": "Upload a photo and try on 40+ hairstyles with AI."
   }
 }

@@ -1,5 +1,6 @@
 .box {
-  max-width: 480px;
+  box-sizing: border-box;
+  width: min(480px, calc(100% - 32px));
   margin: 15vh auto 0;
   padding: 32px 24px;
   display: flex;
@@ -24,10 +25,12 @@
 }
 
 .retry {
+  display: inline-block;
+  text-decoration: none;
   margin-top: 8px;
   padding: 10px 20px;
   background: var(--gradient);
-  color: var(--text-inverse);
+  color: white;
   border: none;
   border-radius: var(--radius-md);
   font-weight: 600;

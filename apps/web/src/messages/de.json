@@ -398,5 +398,14 @@
     "light": "Hell",
     "system": "System",
     "dark": "Dunkel"
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "body": "Diese Seite existiert nicht. Vielleicht wurde sie verschoben, oder der Link ist falsch.",
+    "home": "Zu StyleMe"
+  },
+  "meta": {
+    "title": "StyleMe — Frisuren mit KI ausprobieren",
+    "description": "Laden Sie ein Foto hoch und probieren Sie über 40 Frisuren mit KI aus."
   }
 }
