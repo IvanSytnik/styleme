@@ -22,6 +22,7 @@ import {
   type GenerationListPage,
 } from '@styleme/shared';
 
+import { deleteUserEvents } from '../db/events';
 import { deleteAllGenerations, deleteGeneration, listGenerations } from '../db/generations';
 import { HttpError } from '../middleware/error-handler';
 import { requireAuth } from '../middleware/auth';
@@ -66,7 +67,7 @@ generationsRouter.get(
 );
 
 // ============================================================================
-// DELETE /api/generations — "delete all my data"
+// DELETE /api/generations — "delete all my data" (results, prompts, events)
 // ============================================================================
 
 generationsRouter.delete(
@@ -75,6 +76,8 @@ generationsRouter.delete(
   async (req: Request, res: Response<ApiResponse<DeleteAllGenerationsResult>>, next: NextFunction) => {
     try {
       const deleted = await deleteAllGenerations(req.user!.id);
+      // M1-11: the user's product events go too (ADR-019).
+      await deleteUserEvents(req.user!.id);
       res.json({ success: true, data: { deleted } });
     } catch (err) {
       next(err);

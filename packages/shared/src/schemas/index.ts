@@ -41,7 +41,36 @@ export const listGenerationsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/**
+ * Product events (M1-11, ADR-019). The client may only send these four,
+ * each with a fixed shape; generate_* and quota_hit are recorded by the api
+ * itself, so the funnel's numbers can't be inflated from a browser.
+ */
+export const CLIENT_EVENT_NAMES = ['visit', 'upload', 'download', 'share'] as const;
+export const SERVER_EVENT_NAMES = ['generate_start', 'generate_ok', 'generate_fail', 'quota_hit'] as const;
+export type EventName = (typeof CLIENT_EVENT_NAMES)[number] | (typeof SERVER_EVENT_NAMES)[number];
+
+const eventBase = z.object({
+  /** Acquisition source from `?ref=` (e.g. tiktok, friends). */
+  ref: z
+    .string()
+    .regex(/^[a-z0-9_-]{1,32}$/i)
+    .transform((v) => v.toLowerCase())
+    .optional(),
+  locale: z.enum(['en', 'de', 'uk', 'ru']).optional(),
+});
+
+const RESULT_SURFACES = ['result', 'history'] as const;
+
+export const clientEventSchema = z.discriminatedUnion('name', [
+  eventBase.extend({ name: z.literal('visit') }).strict(),
+  eventBase.extend({ name: z.literal('upload'), source: z.enum(['file', 'drop', 'camera', 'native_camera']) }).strict(),
+  eventBase.extend({ name: z.literal('download'), from: z.enum(RESULT_SURFACES) }).strict(),
+  eventBase.extend({ name: z.literal('share'), from: z.enum(RESULT_SURFACES) }).strict(),
+]);
+
 export type TransformByStyleIdInput = z.infer<typeof transformByStyleIdSchema>;
 export type TransformCustomInput = z.infer<typeof transformCustomSchema>;
 export type GrantRewardInput = z.infer<typeof grantRewardSchema>;
 export type ListGenerationsQuery = z.infer<typeof listGenerationsQuerySchema>;
+export type ClientEventInput = z.input<typeof clientEventSchema>;

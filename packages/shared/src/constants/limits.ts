@@ -56,6 +56,8 @@ export const LIMITS = {
    * (decision D-10); a content-free billing stub of the row remains.
    */
   RESULT_RETENTION_DAYS: 30,
+  /** Product events (M1-11, ADR-019) are deleted after this many days. */
+  EVENT_RETENTION_DAYS: 90,
   /**
    * Client-side ceiling on a transform request. Must exceed
    * UPSTREAM_DEADLINE_MS + PERSIST_RESULT_TIMEOUT_MS by enough to cover an

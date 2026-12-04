@@ -29,6 +29,7 @@ type Filter = (row: Row) => boolean;
 const db = vi.hoisted(() => {
   const state = {
     rows: [] as Row[],
+    events: [] as { user_id: string | null; name: string; created_at: string }[],
     storageObjects: new Set<string>(),
     removeError: null as Error | null,
     removeCalls: [] as string[][],
@@ -81,8 +82,23 @@ const db = vi.hoisted(() => {
     }
   }
 
+  /** public.events: only delete().eq()/lt() are used by the code under test. */
+  const eventsTable = () => {
+    const filters: ((r: (typeof state.events)[number]) => boolean)[] = [];
+    const q = {
+      delete: () => q,
+      eq: (col: 'user_id', value: string) => (filters.push((r) => r[col] === value), q),
+      lt: (col: 'created_at', value: string) => (filters.push((r) => r[col] < value), q),
+      then: <A,>(onFulfilled: (v: { error: null }) => A) => {
+        state.events = state.events.filter((r) => !filters.every((f) => f(r)));
+        return Promise.resolve({ error: null }).then(onFulfilled);
+      },
+    };
+    return q;
+  };
+
   const admin = {
-    from: () => new Query(),
+    from: (table: string) => (table === 'events' ? eventsTable() : new Query()),
     rpc: async (fn: string, { p_ids }: { p_ids: string[] }) => {
       if (fn !== 'scrub_generations') throw new Error(`unexpected rpc ${fn}`);
       let n = 0;
@@ -183,6 +199,7 @@ function expectUntouched(row: Row): void {
 
 beforeEach(() => {
   db.state.rows = [];
+  db.state.events = [];
   db.state.storageObjects.clear();
   db.state.removeError = null;
   db.state.removeCalls = [];
@@ -280,6 +297,18 @@ describe('retention', () => {
     expectUntouched(fresh);
   });
 
+  it(`deletes events older than ${LIMITS.EVENT_RETENTION_DAYS} days`, async () => {
+    const at = (days: number): string => new Date(NOW - days * DAY).toISOString();
+    db.state.events = [
+      { user_id: 'user-a', name: 'visit', created_at: at(LIMITS.EVENT_RETENTION_DAYS + 1) },
+      { user_id: 'user-a', name: 'upload', created_at: at(LIMITS.EVENT_RETENTION_DAYS - 1) },
+    ];
+
+    await runRetentionSweep(NOW);
+
+    expect(db.state.events.map((e) => e.name)).toEqual(['upload']);
+  });
+
   it('resolves (does not reject) when a sweep fails', async () => {
     addRow({ created_at: new Date(NOW - 60 * DAY).toISOString() });
     db.state.removeError = new Error('storage down');
@@ -325,10 +354,15 @@ describe('DELETE routes', () => {
       signal: AbortSignal.timeout(5_000),
     });
 
-  it('DELETE /api/generations erases all of the caller’s results', async () => {
+  it('DELETE /api/generations erases all of the caller’s results and events', async () => {
     const me = await whoAmI();
     const rows = [addRow({ user_id: me }), addRow({ user_id: me })];
     const other = addRow({ user_id: 'user-b' });
+
+    db.state.events = [
+      { user_id: me, name: 'visit', created_at: new Date(NOW).toISOString() },
+      { user_id: 'user-b', name: 'visit', created_at: new Date(NOW).toISOString() },
+    ];
 
     const res = await del('/api/generations');
 
@@ -336,6 +370,7 @@ describe('DELETE routes', () => {
     expect(await res.json()).toEqual({ success: true, data: { deleted: 2 } });
     rows.forEach(expectErased);
     expectUntouched(other);
+    expect(db.state.events.map((e) => e.user_id)).toEqual(['user-b']);
   });
 
   it('DELETE /api/generations/:id answers 404 for a row that is not the caller’s', async () => {

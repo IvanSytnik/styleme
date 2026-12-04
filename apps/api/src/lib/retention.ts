@@ -1,6 +1,7 @@
 /**
  * Result retention (M1-09, decision D-10): erase every generation's content
- * LIMITS.RESULT_RETENTION_DAYS after it was created.
+ * LIMITS.RESULT_RETENTION_DAYS after it was created. M1-11: also deletes
+ * product events older than LIMITS.EVENT_RETENTION_DAYS.
  *
  * Runs inside the api process: shortly after start, then every
  * RETENTION_INTERVAL_MS. One instance on Render; sweeps are idempotent
@@ -10,6 +11,7 @@
  */
 import { LIMITS } from '@styleme/shared';
 
+import { deleteEventsCreatedBefore } from '../db/events';
 import { DELETE_BATCH_SIZE, eraseGenerationsCreatedBefore } from '../db/generations';
 import { logger } from '../logger';
 import { supabaseAdmin } from './supabase';
@@ -24,6 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const retentionCutoff = (now: number): Date =>
   new Date(now - LIMITS.RESULT_RETENTION_DAYS * DAY_MS);
 
+export const eventRetentionCutoff = (now: number): Date =>
+  new Date(now - LIMITS.EVENT_RETENTION_DAYS * DAY_MS);
+
 /** Erase expired results. Resolves to rows erased; never rejects. */
 export async function runRetentionSweep(now: number = Date.now()): Promise<number> {
   const cutoff = retentionCutoff(now);
@@ -37,6 +42,12 @@ export async function runRetentionSweep(now: number = Date.now()): Promise<numbe
     if (erased > 0) logger.info({ erased, cutoff }, '[retention] erased expired results');
   } catch (err) {
     logger.error({ err, erased, cutoff }, '[retention] sweep failed');
+  }
+  // M1-11: product events have their own, longer window (ADR-019).
+  try {
+    await deleteEventsCreatedBefore(eventRetentionCutoff(now));
+  } catch (err) {
+    logger.error({ err }, '[retention] event sweep failed');
   }
   return erased;
 }

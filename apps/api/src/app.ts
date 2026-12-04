@@ -31,6 +31,7 @@ import { errorHandler } from './middleware/error-handler';
 import { ipRateLimit } from './middleware/rate-limit';
 import { requestId } from './middleware/request-id';
 import { billingRouter } from './routes/billing';
+import { eventsRouter } from './routes/events';
 import { generationsRouter } from './routes/generations';
 import { hairstylesRouter } from './routes/hairstyles';
 import { healthRouter } from './routes/health';
@@ -71,6 +72,7 @@ export function createApp(): Express {
   app.use(billingRouter);
   app.use(transformRouter);
   app.use(generationsRouter);
+  app.use(eventsRouter);
 
   // 404
   app.use((req, res) => {

@@ -64,6 +64,7 @@ import {
 } from '@styleme/shared';
 import { getPrompt } from '@styleme/shared/hairstyles/prompts';
 
+import { recordEvent } from '../db/events';
 import { insertGeneration } from '../db/generations';
 import { env, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
@@ -190,17 +191,42 @@ interface RunTransformArgs {
   customPrompt: string | null;
 }
 
+/**
+ * M1-11 (ADR-019): the funnel's generation events are recorded here, not by
+ * the client — quota_hit, then generate_start / generate_ok / generate_fail
+ * (with the error code). Fire-and-forget: recordEvent never rejects.
+ */
 async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
   const start = Date.now();
+  const event = (name: 'quota_hit' | 'generate_start' | 'generate_ok' | 'generate_fail', props = {}): void => {
+    void recordEvent({ name, userId: args.userId, props: { mode: args.mode, ...props } });
+  };
 
   // 1. Pre-flight quota check
   const balanceBefore = await getBalance(args.userId);
   if (balanceBefore.freeRemaining === 0 && balanceBefore.rewarded === 0) {
+    event('quota_hit');
     throw new HttpError(403, ERROR_CODES.QUOTA_EXCEEDED, 'No credits remaining', {
       balance: balanceBefore,
     });
   }
 
+  event('generate_start');
+  try {
+    const result = await generate(args, start);
+    event('generate_ok', { ms: result.processingTime, stored: result.stored });
+    return result.response;
+  } catch (err) {
+    event('generate_fail', { code: err instanceof HttpError ? err.code : ERROR_CODES.INTERNAL_ERROR });
+    throw err;
+  }
+}
+
+/** Steps 2–6 of a transform, after the quota check. */
+async function generate(
+  args: RunTransformArgs,
+  start: number,
+): Promise<{ response: TransformResult; processingTime: number; stored: boolean }> {
   // 2. Validate the bytes and re-encode (400 INVALID_IMAGE on bad input)
   const mainDataUrl = toDataUrl(await prepareImage(args.imageBuffer));
   const refDataUrl = args.refBuffer ? toDataUrl(await prepareImage(args.refBuffer)) : undefined;
@@ -258,12 +284,17 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
   const balance = consume.ok ? consume.balance : await getBalance(args.userId);
   const signed = resultPath ? await signResultPaths([resultPath]) : undefined;
 
+  const processingTime = Date.now() - start;
   return {
-    resultImage: (resultPath && signed?.get(resultPath)) || resultUrl,
-    style: args.styleName,
-    processingTime: Date.now() - start,
-    generationId,
-    balance,
+    response: {
+      resultImage: (resultPath && signed?.get(resultPath)) || resultUrl,
+      style: args.styleName,
+      processingTime,
+      generationId,
+      balance,
+    },
+    processingTime,
+    stored: resultPath !== null,
   };
 }
 
