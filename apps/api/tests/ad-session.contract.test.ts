@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { AD_REWARDS, QUOTA } from '@styleme/shared';
+import { AD_REWARDS, ERROR_CODES, QUOTA } from '@styleme/shared';
 import { assertNoProductionHosts } from '@styleme/shared/env-guard';
 
 import { createAdSessionService } from '../src/lib/ad-session';
@@ -31,6 +31,7 @@ import { createDailyCap, createIpCapService } from '../src/lib/daily-caps';
 import { createQuotaService } from '../src/lib/quota';
 import { InMemoryRedis, createUpstashRedis, type RedisLike } from '../src/lib/redis';
 import { withKeyPrefix } from '../src/lib/redis-prefix';
+import { createTransformRequests } from '../src/lib/transform-requests';
 
 interface Backend {
   name: string;
@@ -423,6 +424,30 @@ for (const backend of backends) {
       expect(toNumber(await redis.get(key))).toBe(3);
       expect(await redis.ttl(key)).toBeGreaterThan(0);
       expect(await redis.incrby(`probe:${randomUUID()}`, -1)).toBe(-1);
+    });
+  });
+
+  describe.skipIf(!backend.enabled)(`transform request contract [${backend.name}]`, () => {
+    it('set nx: claims once, null on the second claim (M2-06)', async () => {
+      const redis = backend.make();
+      const key = `probe:${randomUUID()}`;
+      expect(await redis.set(key, 'pending', { nx: true, ex: 60 })).not.toBeNull();
+      expect(await redis.set(key, 'pending', { nx: true, ex: 60 })).toBeNull();
+      expect(await redis.ttl(key)).toBeGreaterThan(0);
+    });
+
+    it('states round-trip as flat strings on both backends', async () => {
+      const svc = createTransformRequests(backend.make(), 60);
+      const userId = `test-${randomUUID()}`;
+      const id = randomUUID();
+
+      expect(await svc.claim(userId, id)).toBe(true);
+      expect(await svc.claim(userId, id)).toBe(false);
+      expect(await svc.read(userId, id)).toEqual({ state: 'pending' });
+      await svc.finish(userId, id, { ok: false, code: ERROR_CODES.UPSTREAM_FAILED });
+      expect(await svc.read(userId, id)).toEqual({ state: 'failed', code: ERROR_CODES.UPSTREAM_FAILED });
+      await svc.finish(userId, id, { ok: true });
+      expect(await svc.read(userId, id)).toEqual({ state: 'done' });
     });
   });
 }

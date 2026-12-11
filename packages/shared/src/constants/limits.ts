@@ -66,6 +66,14 @@ export const LIMITS = {
    * the API itself is unreachable or stalled.
    */
   TRANSFORM_CLIENT_TIMEOUT_MS: 170_000,
+  /**
+   * M2-06: how long a transform's request id stays claimed and its outcome
+   * readable (GET /api/transform/status/:id), so a page reloaded mid-run can
+   * pick the result up. Well above TRANSFORM_CLIENT_TIMEOUT_MS.
+   */
+  TRANSFORM_REQUEST_TTL_SECONDS: 60 * 60,
+  /** M2-06: how often a resumed page asks for a transform's outcome. */
+  TRANSFORM_STATUS_POLL_MS: 3_000,
 } as const;
 
 export const QUOTA = {
@@ -162,6 +170,8 @@ export const ERROR_CODES = {
   DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
   /** M2-00: the service's free capacity for today is used up (TRANSFORM_GLOBAL_PER_DAY). */
   CAPACITY_REACHED: 'CAPACITY_REACHED',
+  /** M2-06: a transform with this request id was already sent. */
+  DUPLICATE_REQUEST: 'DUPLICATE_REQUEST',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

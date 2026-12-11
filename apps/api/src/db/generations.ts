@@ -20,6 +20,7 @@
  * M1-09: delete = remove the Storage object, then scrub_generations() the
  * row (content erased, billing stub kept, see the migration). Used for a
  * single row, for "delete all my data", and by the retention sweep.
+ * M2-06: getGeneration, one row by id.
  */
 
 import type { CatalogDomain, Generation, GenerationMode } from '@styleme/shared';
@@ -175,6 +176,33 @@ export async function listGenerations(
   const nextCursor = hasMore && last ? encodeCursor(last.createdAt, last.id) : null;
 
   return { items, nextCursor };
+}
+
+// ============================================================================
+// One row (M2-06)
+// ============================================================================
+
+/**
+ * One of the user's visible generations, with a fresh signed URL; null when
+ * there is no such row (nonexistent, deleted, or someone else's) or no
+ * database. For deep links (/result/:id, /history/:id) and resumed transforms.
+ */
+export async function getGeneration(userId: string, id: string): Promise<Generation | null> {
+  if (!supabaseAdmin) return null;
+
+  const { data, error } = await supabaseAdmin
+    .from('generations')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('id', id)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new Error('Failed to load generation', { cause: error });
+  if (!data) return null;
+
+  const row = data as GenerationRow;
+  const [resultUrl] = await resolveResultUrls([row]);
+  return rowToGeneration(row, resultUrl ?? null);
 }
 
 // ============================================================================

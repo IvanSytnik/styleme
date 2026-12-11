@@ -9,8 +9,16 @@ import { z } from 'zod';
 
 import { LIMITS } from '../constants/limits';
 
+/**
+ * M2-06: a client-chosen UUID for one transform. It becomes the generation's
+ * id, a second request with it is refused, and a reloaded page reads the
+ * outcome by it. Optional: without one the api picks an id itself.
+ */
+const requestId = z.uuid('Invalid request id').optional();
+
 export const transformByStyleIdSchema = z.object({
   styleId: z.coerce.number().int().min(1).max(40),
+  requestId,
 });
 
 export const transformCustomSchema = z.object({
@@ -25,7 +33,14 @@ export const transformCustomSchema = z.object({
       LIMITS.MAX_CUSTOM_PROMPT_LENGTH,
       `Hairstyle description must be ${LIMITS.MAX_CUSTOM_PROMPT_LENGTH} characters or less`,
     ),
+  requestId,
 });
+
+/** The reference transform's text fields; both images are files. */
+export const transformReferenceSchema = z.object({ requestId });
+
+/** Path parameter of GET /api/transform/status/:id and /api/generations/:id. */
+export const idParamSchema = z.object({ id: z.uuid('Invalid id') });
 
 /**
  * Day 6 (ADR-009): grant-reward is claimed with a server-issued nonce,
@@ -71,6 +86,7 @@ export const clientEventSchema = z.discriminatedUnion('name', [
 
 export type TransformByStyleIdInput = z.infer<typeof transformByStyleIdSchema>;
 export type TransformCustomInput = z.infer<typeof transformCustomSchema>;
+export type TransformReferenceInput = z.infer<typeof transformReferenceSchema>;
 export type GrantRewardInput = z.infer<typeof grantRewardSchema>;
 export type ListGenerationsQuery = z.infer<typeof listGenerationsQuerySchema>;
 export type ClientEventInput = z.input<typeof clientEventSchema>;

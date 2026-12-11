@@ -13,6 +13,7 @@ import {
   listGenerationsQuerySchema,
   transformByStyleIdSchema,
   transformCustomSchema,
+  transformReferenceSchema,
 } from '../src/schemas';
 
 describe('transformByStyleIdSchema', () => {
@@ -26,6 +27,22 @@ describe('transformByStyleIdSchema', () => {
     expect(transformByStyleIdSchema.safeParse({ styleId: 41 }).success).toBe(false);
     expect(transformByStyleIdSchema.safeParse({ styleId: 2.5 }).success).toBe(false);
     expect(transformByStyleIdSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('transform requestId (M2-06)', () => {
+  it('is optional and passes a uuid through', () => {
+    const id = randomUUID();
+    expect(transformByStyleIdSchema.parse({ styleId: '7', requestId: id })).toEqual({ styleId: 7, requestId: id });
+    expect(transformReferenceSchema.parse({})).toEqual({});
+    expect(transformReferenceSchema.parse({ requestId: id })).toEqual({ requestId: id });
+  });
+
+  it('rejects anything but a uuid (it becomes a row id and a Redis key)', () => {
+    for (const requestId of ['', 'abc', `${randomUUID()}:x`, '../../etc']) {
+      expect(transformReferenceSchema.safeParse({ requestId }).success).toBe(false);
+      expect(transformCustomSchema.safeParse({ hairstyle: 'a long wavy bob', requestId }).success).toBe(false);
+    }
   });
 });
 

@@ -63,6 +63,8 @@ const BEHAVIOR: Record<ErrorCode | ClientErrorCode, ErrorBehavior> = {
   DAILY_LIMIT_REACHED: { retryable: false, needsCredits: false },
   // Global budget breaker (ADR-021): the whole service is closed until midnight UTC.
   CAPACITY_REACHED: { retryable: false, needsCredits: false },
+  // M2-06: the client resumes the first request instead; shown only if that fails.
+  DUPLICATE_REQUEST: { retryable: false, needsCredits: false },
   [CLIENT_ERROR_CODES.NETWORK_ERROR]: { retryable: true, needsCredits: false },
   [CLIENT_ERROR_CODES.AUTH_FAILED]: { retryable: true, needsCredits: false },
 };

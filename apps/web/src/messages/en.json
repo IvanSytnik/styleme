@@ -298,6 +298,10 @@
     "boundary": {
       "body": "This screen stopped working because of an unexpected error.",
       "retry": "Try again"
+    },
+    "DUPLICATE_REQUEST": {
+      "title": "Already in progress",
+      "body": "This generation is already running. The result will appear here or in your History."
     }
   },
   "header": {

@@ -55,6 +55,7 @@ vi.mock('../src/lib/redis', async (importOriginal) => {
 vi.mock('../src/db/generations', () => ({
   insertGeneration: vi.fn(async () => undefined),
   listGenerations: vi.fn(),
+  getGeneration: vi.fn(),
   deleteGeneration: vi.fn(),
   deleteAllGenerations: vi.fn(),
 }));

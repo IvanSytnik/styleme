@@ -2,6 +2,7 @@
  * Generations routes.
  *
  *   GET    /api/generations          — cursor-paginated feed
+ *   GET    /api/generations/:id      — one result (M2-06: deep links)
  *   DELETE /api/generations          — erase all of the caller's results (M1-09)
  *   DELETE /api/generations/:id      — erase one result (M1-09)
  *
@@ -16,16 +17,19 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 
 import {
   ERROR_CODES,
+  idParamSchema,
   listGenerationsQuerySchema,
   type ApiResponse,
   type DeleteAllGenerationsResult,
+  type Generation,
   type GenerationListPage,
 } from '@styleme/shared';
 
 import { deleteUserEvents } from '../db/events';
-import { deleteAllGenerations, deleteGeneration, listGenerations } from '../db/generations';
+import { deleteAllGenerations, deleteGeneration, getGeneration, listGenerations } from '../db/generations';
 import { HttpError } from '../middleware/error-handler';
 import { requireAuth } from '../middleware/auth';
+import { validate } from '../middleware/validate';
 
 export const generationsRouter = Router();
 
@@ -60,6 +64,26 @@ generationsRouter.get(
       });
 
       res.json({ success: true, data: { items, nextCursor } });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ============================================================================
+// GET /api/generations/:id (M2-06)
+// ============================================================================
+
+generationsRouter.get(
+  '/api/generations/:id',
+  requireAuth,
+  validate(idParamSchema, 'params'),
+  async (req: Request, res: Response<ApiResponse<Generation>>, next: NextFunction) => {
+    try {
+      const generation = await getGeneration(req.user!.id, (req.params as { id: string }).id);
+      // Nonexistent, deleted or someone else's: indistinguishable, all 404.
+      if (!generation) throw new HttpError(404, ERROR_CODES.NOT_FOUND, 'Generation not found');
+      res.json({ success: true, data: generation });
     } catch (err) {
       next(err);
     }

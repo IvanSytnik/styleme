@@ -298,6 +298,10 @@
     "boundary": {
       "body": "Diese Ansicht funktioniert wegen eines unerwarteten Fehlers nicht mehr.",
       "retry": "Erneut versuchen"
+    },
+    "DUPLICATE_REQUEST": {
+      "title": "Läuft bereits",
+      "body": "Diese Generierung läuft bereits. Das Ergebnis erscheint hier oder in Ihrem Verlauf."
     }
   },
   "header": {

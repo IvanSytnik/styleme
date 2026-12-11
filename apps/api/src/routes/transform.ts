@@ -49,6 +49,11 @@
  * breaker); full → 429 CAPACITY_REACHED until midnight UTC.
  * M1-02 (ADR-022): the model id, its input shape and its cost come from the
  * spec IMAGE_MODEL selects (lib/image-models.ts), not from this file.
+ * M2-06 (FEAT-08, UX-04): each transform carries a client-chosen requestId
+ * (lib/transform-requests.ts). It is claimed before any reservation (a repeat
+ * is 409 DUPLICATE_REQUEST, never a second charge), becomes the generation
+ * id, and its outcome is readable at GET /api/transform/status/:id, so a
+ * reloaded page can still show the result it paid for.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -64,18 +69,21 @@ import {
   HAIRSTYLES_UI_BY_ID,
   HAIRSTYLE_CANONICAL_NAME_EN,
   LIMITS,
+  idParamSchema,
   isValidStyleId,
   transformByStyleIdSchema,
   transformCustomSchema,
+  transformReferenceSchema,
   type ApiResponse,
   type CatalogDomain,
   type GenerationMode,
   type TransformResult,
+  type TransformStatus,
 } from '@styleme/shared';
 import { getPrompt } from '@styleme/shared/hairstyles/prompts';
 
 import { recordEvent } from '../db/events';
-import { insertGeneration } from '../db/generations';
+import { getGeneration, insertGeneration } from '../db/generations';
 import { env, imageModel, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
 import {
@@ -89,6 +97,11 @@ import {
 import { refundCredit, reserveCredit, type CreditReservation } from '../lib/quota';
 import { persistResult, signResultPaths } from '../lib/result-storage';
 import { runReplicateMock } from '../lib/replicate-mock';
+import {
+  claimTransformRequest,
+  finishTransformRequest,
+  readTransformRequest,
+} from '../lib/transform-requests';
 import {
   REPLICATE_MAX_ATTEMPTS,
   extractResultUrl,
@@ -203,6 +216,8 @@ async function runReplicateAttempts(
 
 interface RunTransformArgs {
   userId: string;
+  /** M2-06: the client's request id (or one picked here); the generation's id. */
+  requestId: string;
   /** req.ip: the per-network daily cap's key (ADR-020). */
   ip: string;
   /** Entries in X-Forwarded-For, logged to verify TRUST_PROXY_HOPS (SEC-08). */
@@ -221,12 +236,47 @@ interface RunTransformArgs {
 }
 
 /**
+ * M2-06: claim the request id, run the transform, record the outcome under
+ * the id. A repeat of a claimed id is refused before anything is reserved
+ * and leaves the first request's record alone.
+ */
+async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
+  const claimed = await failClosed(() => claimTransformRequest(args.userId, args.requestId));
+  if (!claimed) {
+    throw new HttpError(409, ERROR_CODES.DUPLICATE_REQUEST, 'This request was already sent');
+  }
+  try {
+    const result = await runClaimedTransform(args);
+    await recordOutcome(args, { ok: true });
+    return result;
+  } catch (err) {
+    await recordOutcome(args, {
+      ok: false,
+      code: err instanceof HttpError ? err.code : ERROR_CODES.INTERNAL_ERROR,
+    });
+    throw err;
+  }
+}
+
+/** Best effort: without it a reloaded page waits out the 'pending' record. */
+async function recordOutcome(
+  args: RunTransformArgs,
+  outcome: Parameters<typeof finishTransformRequest>[2],
+): Promise<void> {
+  try {
+    await finishTransformRequest(args.userId, args.requestId, outcome);
+  } catch (err) {
+    logger.warn({ err, userId: args.userId }, '[transform] could not record the request outcome');
+  }
+}
+
+/**
  * M1-11 (ADR-019): the funnel's generation events are recorded here, not by
  * the client — quota_hit (scope user or ip), then generate_start /
  * generate_ok / generate_fail (with the error code). Fire-and-forget:
  * recordEvent never rejects.
  */
-async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
+async function runClaimedTransform(args: RunTransformArgs): Promise<TransformResult> {
   const start = Date.now();
   const event = (name: 'quota_hit' | 'generate_start' | 'generate_ok' | 'generate_fail', props = {}): void => {
     void recordEvent({ name, userId: args.userId, props: { mode: args.mode, ...props } });
@@ -342,7 +392,7 @@ async function generate(
 
   // 4. Copy the result into private Storage (best effort, bounded) — the
   //    upstream URL dies in ~1 h. On failure the user still gets the image.
-  const generationId = randomUUID();
+  const generationId = args.requestId;
   const resultPath = await persistResult({
     userId: args.userId,
     generationId,
@@ -395,7 +445,7 @@ transformRouter.post(
       if (!req.file) {
         throw new HttpError(400, ERROR_CODES.VALIDATION_FAILED, 'Image file is required');
       }
-      const { styleId } = req.body as { styleId: number };
+      const { styleId, requestId } = req.body as { styleId: number; requestId?: string };
       if (!isValidStyleId(styleId)) {
         throw new HttpError(400, ERROR_CODES.INVALID_STYLE_ID, 'Invalid hairstyle id');
       }
@@ -411,6 +461,7 @@ transformRouter.post(
       const styleName = HAIRSTYLE_CANONICAL_NAME_EN.get(styleId) ?? `Style #${styleId}`;
       const result = await runTransform({
         userId: req.user!.id,
+        requestId: requestId ?? randomUUID(),
         ...clientAddress(req),
         imageBuffer: req.file.buffer,
         prompt,
@@ -442,10 +493,11 @@ transformRouter.post(
       if (!req.file) {
         throw new HttpError(400, ERROR_CODES.VALIDATION_FAILED, 'Image file is required');
       }
-      const { hairstyle } = req.body as { hairstyle: string };
+      const { hairstyle, requestId } = req.body as { hairstyle: string; requestId?: string };
       const prompt = `Change the hairstyle to ${hairstyle}. Keep the face exactly the same, only change the hair. Make it look natural and photorealistic.`;
       const result = await runTransform({
         userId: req.user!.id,
+        requestId: requestId ?? randomUUID(),
         ...clientAddress(req),
         imageBuffer: req.file.buffer,
         prompt,
@@ -474,6 +526,7 @@ transformRouter.post(
     { name: 'image', maxCount: 1 },
     { name: 'reference', maxCount: 1 },
   ]),
+  validate(transformReferenceSchema),
   async (req: Request, res: Response<ApiResponse<TransformResult>>, next: NextFunction) => {
     try {
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
@@ -484,8 +537,10 @@ transformRouter.post(
       }
       const prompt =
         'Copy the exact hairstyle from the second image and apply it to the person in the first image. Keep the face of the first person exactly the same, only change their hair to match the hairstyle, color, and style in the second image. Make it look natural and photorealistic.';
+      const { requestId } = req.body as { requestId?: string };
       const result = await runTransform({
         userId: req.user!.id,
+        requestId: requestId ?? randomUUID(),
         ...clientAddress(req),
         imageBuffer: main.buffer,
         refBuffer: reference.buffer,
@@ -498,6 +553,45 @@ transformRouter.post(
         customPrompt: null,
       });
       res.json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ============================================================================
+// GET /api/transform/status/:id — M2-06
+// ============================================================================
+
+/**
+ * What became of the caller's transform `id`. 'done' answers with the
+ * generation (fresh signed URL). No record and no row → 404, as does a
+ * 'done' whose row is missing (its best-effort insert failed): there is
+ * nothing to show either way.
+ */
+transformRouter.get(
+  '/api/transform/status/:id',
+  requireAuth,
+  validate(idParamSchema, 'params'),
+  async (req: Request, res: Response<ApiResponse<TransformStatus>>, next: NextFunction) => {
+    try {
+      const userId = req.user!.id;
+      const { id } = req.params as { id: string };
+      const record = await failClosed(() => readTransformRequest(userId, id));
+      if (record?.state === 'pending') {
+        res.json({ success: true, data: { state: 'pending' } });
+        return;
+      }
+      if (record?.state === 'failed') {
+        res.json({ success: true, data: { state: 'failed', code: record.code } });
+        return;
+      }
+      // 'done', or a record that expired: the row decides.
+      const generation = await getGeneration(userId, id);
+      if (!generation) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, 'No such transform');
+      }
+      res.json({ success: true, data: { state: 'done', generation } });
     } catch (err) {
       next(err);
     }

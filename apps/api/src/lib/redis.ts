@@ -46,7 +46,11 @@ export interface RedisLike {
    * Consumers must coerce defensively.
    */
   get(key: string): Promise<unknown>;
-  set(key: string, value: string, opts?: { ex?: number }): Promise<unknown>;
+  /**
+   * With `nx`, writes only when the key is absent and resolves to null when
+   * it was present ('OK' otherwise). M2-06: the atomic claim of a request id.
+   */
+  set(key: string, value: string, opts?: { ex?: number; nx?: boolean }): Promise<unknown>;
   incr(key: string): Promise<number>;
   /**
    * Adds `increment` (may be negative) and returns the new value; a missing
@@ -75,7 +79,9 @@ export class InMemoryRedis implements RedisLike {
     return this.store.get(key)?.value ?? null;
   }
 
-  async set(key: string, value: string, opts?: { ex?: number }): Promise<'OK'> {
+  async set(key: string, value: string, opts?: { ex?: number; nx?: boolean }): Promise<'OK' | null> {
+    this.cleanup(key);
+    if (opts?.nx && this.store.has(key)) return null;
     const expiresAt = opts?.ex ? Date.now() + opts.ex * 1000 : null;
     this.store.set(key, { value, expiresAt });
     return 'OK';

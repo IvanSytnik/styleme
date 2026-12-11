@@ -3,6 +3,7 @@
  */
 
 import type { CatalogDomain } from '../constants/domains';
+import type { ErrorCode } from '../constants/limits';
 
 export type Gender = 'male' | 'female';
 export type TabType = 'female' | 'male' | 'reference';
@@ -109,6 +110,17 @@ export interface Generation {
   createdAt: string;
   deletedAt: string | null;
 }
+
+/**
+ * GET /api/transform/status/:id (M2-06): the outcome of a transform by its
+ * request id, for a page that was reloaded or lost the response. `failed`
+ * carries the code the transform itself answered with. An id the api never
+ * saw (or whose record expired, with no generation row) is a 404 NOT_FOUND.
+ */
+export type TransformStatus =
+  | { state: 'pending' }
+  | { state: 'done'; generation: Generation }
+  | { state: 'failed'; code: ErrorCode };
 
 export interface GenerationListPage {
   items: Generation[];
