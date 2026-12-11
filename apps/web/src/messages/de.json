@@ -262,6 +262,11 @@
       "body": "Die kostenlosen Generierungen für Ihr Netzwerk sind für heute aufgebraucht. So bleibt StyleMe für alle kostenlos.",
       "resetsIn": "Sie können {when} wieder generieren."
     },
+    "CAPACITY_REACHED": {
+      "title": "Die kostenlose Kapazität für heute ist aufgebraucht",
+      "body": "StyleMe ist kostenlos und hat deshalb ein tägliches Limit für alle – heute ist es erreicht. Ihre Credits bleiben erhalten.",
+      "resetsIn": "Generieren ist {when} wieder möglich."
+    },
     "INVALID_STYLE_ID": {
       "title": "Stil nicht verfügbar",
       "body": "Diese Frisur ist nicht verfügbar. Bitte wählen Sie eine andere."

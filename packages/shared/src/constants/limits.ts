@@ -111,6 +111,12 @@ export const RATE_LIMITS = {
    * override it with TRANSFORM_PER_IP_PER_DAY (e.g. 1 to prove it on prod).
    */
   TRANSFORM_PER_IP_PER_DAY: 30,
+  /**
+   * Generations per UTC day for the whole service: the daily budget breaker
+   * (M2-00, ADR-021, decision D-3). 300 × ~$0.039 ≈ $11.70/day. The api can
+   * override it with TRANSFORM_GLOBAL_PER_DAY; 0 is the kill switch.
+   */
+  TRANSFORM_GLOBAL_PER_DAY: 300,
   API_PER_IP_PER_MINUTE: 60,
   AUTH_PER_IP_PER_HOUR: 20,
 } as const;
@@ -154,6 +160,8 @@ export const ERROR_CODES = {
   AD_CAP_REACHED: 'AD_CAP_REACHED',
   /** M1-05: the client's network used up today's generations (TRANSFORM_PER_IP_PER_DAY). */
   DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
+  /** M2-00: the service's free capacity for today is used up (TRANSFORM_GLOBAL_PER_DAY). */
+  CAPACITY_REACHED: 'CAPACITY_REACHED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

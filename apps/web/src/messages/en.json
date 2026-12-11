@@ -262,6 +262,11 @@
       "body": "Today's free generations from your network are used up. This keeps StyleMe free for everyone.",
       "resetsIn": "You can generate again {when}."
     },
+    "CAPACITY_REACHED": {
+      "title": "Today's free capacity is used up",
+      "body": "StyleMe is free, so it has a daily limit for everyone, and today it's reached. Your credits are safe.",
+      "resetsIn": "Generation opens again {when}."
+    },
     "INVALID_STYLE_ID": {
       "title": "Style not available",
       "body": "This hairstyle isn't available. Please pick another one."

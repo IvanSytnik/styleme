@@ -30,30 +30,35 @@ test('fourth generation is blocked with QUOTA_EXCEEDED', async ({ page }) => {
 });
 
 /**
- * M1-05 (ADR-020): the per-network daily cap. Simulated with a routed 429 —
- * reaching the real cap would take TRANSFORM_PER_IP_PER_DAY generations.
+ * M1-05 (ADR-020) / M2-00 (ADR-021): the per-network and the global daily
+ * caps. Simulated with a routed 429: reaching a real cap would take
+ * TRANSFORM_PER_IP_PER_DAY or TRANSFORM_GLOBAL_PER_DAY generations.
  */
-test('network daily limit shows its own message and reset time, without retry', async ({ page }) => {
-  await page.route('**/api/transform', (route) =>
-    route.fulfill({
-      status: 429,
-      contentType: 'application/json',
-      headers: { 'retry-after': '7200' },
-      body: JSON.stringify({
-        success: false,
-        error: {
-          code: 'DAILY_LIMIT_REACHED',
-          message: 'Daily generation limit reached for this network',
-          details: { retryAfterSeconds: 7200 },
-        },
-      }),
-    }),
-  );
-  await page.goto('/');
-  await uploadFixturePhoto(page);
-  await generateFirstPreset(page);
+const DAILY_CAPS = [
+  ['DAILY_LIMIT_REACHED', 'Daily limit reached', 'You can generate again in 2 hours.'],
+  // M2-00 (ADR-021): the global budget breaker.
+  ['CAPACITY_REACHED', "Today's free capacity is used up", 'Generation opens again in 2 hours.'],
+] as const;
 
-  await expect(page.getByRole('heading', { name: 'Daily limit reached' })).toBeVisible();
-  await expect(page.getByText('You can generate again in 2 hours.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
-});
+for (const [code, title, reset] of DAILY_CAPS) {
+  test(`${code} shows its own message and reset time, without retry`, async ({ page }) => {
+    await page.route('**/api/transform', (route) =>
+      route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        headers: { 'retry-after': '7200' },
+        body: JSON.stringify({
+          success: false,
+          error: { code, message: 'limit', details: { retryAfterSeconds: 7200 } },
+        }),
+      }),
+    );
+    await page.goto('/');
+    await uploadFixturePhoto(page);
+    await generateFirstPreset(page);
+
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByText(reset)).toBeVisible();
+    await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
+  });
+}

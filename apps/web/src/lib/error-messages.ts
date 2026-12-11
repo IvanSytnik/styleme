@@ -61,6 +61,8 @@ const BEHAVIOR: Record<ErrorCode | ClientErrorCode, ErrorBehavior> = {
   AD_CAP_REACHED: { retryable: false, needsCredits: false },
   // Per-network cap (ADR-020): an ad credit would not help, retrying won't either.
   DAILY_LIMIT_REACHED: { retryable: false, needsCredits: false },
+  // Global budget breaker (ADR-021): the whole service is closed until midnight UTC.
+  CAPACITY_REACHED: { retryable: false, needsCredits: false },
   [CLIENT_ERROR_CODES.NETWORK_ERROR]: { retryable: true, needsCredits: false },
   [CLIENT_ERROR_CODES.AUTH_FAILED]: { retryable: true, needsCredits: false },
 };
@@ -92,7 +94,7 @@ export function describeError(err: unknown, t: ErrorTranslator): DisplayableErro
 /** A daily limit the user hit, and when it lifts. */
 export interface LimitReset {
   /** Picks the `errors.<code>.resetsIn` string. */
-  code: 'QUOTA_EXCEEDED' | 'DAILY_LIMIT_REACHED';
+  code: 'QUOTA_EXCEEDED' | 'DAILY_LIMIT_REACHED' | 'CAPACITY_REACHED';
   seconds: number;
 }
 
@@ -101,7 +103,8 @@ const positiveSeconds = (value: unknown): number | null =>
 
 /**
  * When a daily limit lifts: free credits (QUOTA_EXCEEDED carries the
- * balance) or the network's cap (DAILY_LIMIT_REACHED, M1-05).
+ * balance), the network's cap (DAILY_LIMIT_REACHED, M1-05) or the
+ * service's (CAPACITY_REACHED, M2-00).
  */
 export function limitReset(err: unknown): LimitReset | null {
   if (!(err instanceof ApiClientError)) return null;
@@ -110,7 +113,7 @@ export function limitReset(err: unknown): LimitReset | null {
     const seconds = positiveSeconds(balance?.freeResetInSeconds);
     return seconds === null ? null : { code: err.code, seconds };
   }
-  if (err.code === 'DAILY_LIMIT_REACHED') {
+  if (err.code === 'DAILY_LIMIT_REACHED' || err.code === 'CAPACITY_REACHED') {
     const seconds = positiveSeconds(err.details?.retryAfterSeconds);
     return seconds === null ? null : { code: err.code, seconds };
   }
