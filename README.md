@@ -122,8 +122,9 @@ All numeric limits come from [`packages/shared/src/constants/limits.ts`](package
 | Unit tests, `packages/shared` (Vitest) | **17 passed** (2026-12-11) |
 | Unit, HTTP and contract tests, `apps/api` (Vitest) | **257 passed** in 19 files (2026-12-11). The Upstash half of the dual-backend contract test runs only when `TEST_UPSTASH_*` is set |
 | E2E (Playwright, Chromium) | **19 tests in 8 spec files**: happy path, quota, locale routing, URL routing and resume, camera, events, keyboard a11y, security headers. CI runs them as a non-blocking job |
+| First-load JS per route (gzip, from build manifests) | **239–242 KB**, down from ~400–413 KB (2026-12-12, [ADR-024](docs/adr/024-client-bundle-budget.md)) |
 | Lighthouse 12.8.2, mobile (2026-10-23, before M1) | Performance **83** · Accessibility **93** · Best practices **96** · SEO **100** |
-| ADRs | 23 (001–023) |
+| ADRs | 24 (001–024) |
 | i18n | 4 locales (en, de, uk, ru), **264 keys each**, no key drift |
 | Hairstyle presets | **40** (20 women's, 20 men's) |
 
@@ -207,7 +208,7 @@ npm install
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 
-npm run build:shared   # required first: the API and web resolve @styleme/shared from dist/
+npm run build:shared   # required first: the API runs @styleme/shared from dist/, both apps typecheck against it
 npm run dev:api        # http://localhost:3001
 npm run dev:web        # http://localhost:3000
 ```
@@ -328,6 +329,7 @@ All three transform endpoints accept an optional `requestId` (UUID) field.
 | [021](docs/adr/021-global-budget-breaker.md) | Global daily budget breaker | |
 | [022](docs/adr/022-image-model-seam-and-bakeoff.md) | Image model seam and bake-off | |
 | [023](docs/adr/023-url-routing-and-generation-resume.md) | URL routing and generation resume | |
+| [024](docs/adr/024-client-bundle-budget.md) | Client bundle: shared from source, auth-only Supabase, no zod on first load | |
 
 ---
 
