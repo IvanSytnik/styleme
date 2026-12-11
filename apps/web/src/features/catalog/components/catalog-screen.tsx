@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
@@ -7,12 +8,23 @@ import { useRouter } from '@/i18n/navigation';
 import { useAppStore } from '@/lib/app-store';
 import { ROUTES } from '@/lib/routes';
 
-import { CustomPromptView } from './custom-prompt-view';
 import { GalleryView } from './gallery-view';
 import { ModeSelector, type CatalogMode } from './mode-selector';
-import { ReferencePhotoView } from './reference-photo-view';
 
 import styles from './catalog-screen.module.css';
+
+// M2-09 (PERF-01): the gallery opens first; the other two modes load on
+// demand. The custom prompt form brings zod and react-hook-form, which
+// would otherwise ship with every visit to /style.
+const loadCustomPromptView = () => import('./custom-prompt-view');
+const loadReferencePhotoView = () => import('./reference-photo-view');
+const ModeLoading = () => <div aria-busy="true" />;
+const CustomPromptView = dynamic(() => loadCustomPromptView().then((m) => m.CustomPromptView), {
+  loading: ModeLoading,
+});
+const ReferencePhotoView = dynamic(() => loadReferencePhotoView().then((m) => m.ReferencePhotoView), {
+  loading: ModeLoading,
+});
 
 /**
  * Catalog screen — Day 4 (ADR-007) two-tier layout.
@@ -27,6 +39,7 @@ import styles from './catalog-screen.module.css';
  * Day 7: back-button label + aria-label moved to i18n (`catalog.*`).
  * M2-06: served at /style. The photo lives only in memory, so after a
  * reload (or a link opened cold) there is nothing to style: back to /.
+ * M2-09: the custom and reference modes are split into their own chunks.
  */
 export function CatalogScreen(): React.ReactElement {
   const t = useTranslations('catalog');
@@ -37,6 +50,21 @@ export function CatalogScreen(): React.ReactElement {
   useEffect(() => {
     if (!image) router.replace(ROUTES.upload);
   }, [image, router]);
+
+  // Fetch the other modes once the browser is idle, so switching is instant
+  // without making them part of the first load.
+  useEffect(() => {
+    const prefetch = () => {
+      void loadCustomPromptView();
+      void loadReferencePhotoView();
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(prefetch, { timeout: 3000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   if (!image) return <div className={styles.screen} aria-busy="true" />;
 

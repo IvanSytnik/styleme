@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 
-import { LIMITS } from '../constants/limits';
+import { EVENT_REF_PATTERN, LIMITS } from '../constants/limits';
 
 /**
  * M2-06: a client-chosen UUID for one transform. It becomes the generation's
@@ -69,7 +69,7 @@ const eventBase = z.object({
   /** Acquisition source from `?ref=` (e.g. tiktok, friends). */
   ref: z
     .string()
-    .regex(/^[a-z0-9_-]{1,32}$/i)
+    .regex(EVENT_REF_PATTERN)
     .transform((v) => v.toLowerCase())
     .optional(),
   locale: z.enum(['en', 'de', 'uk', 'ru']).optional(),

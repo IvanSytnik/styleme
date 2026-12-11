@@ -175,3 +175,10 @@ export const ERROR_CODES = {
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+
+/**
+ * Accepted `?ref=` acquisition source on product events (M1-11, ADR-019).
+ * A plain regex so the web can check a ref without loading zod (M2-09);
+ * `clientEventSchema` validates with the same pattern.
+ */
+export const EVENT_REF_PATTERN = /^[a-z0-9_-]{1,32}$/i;

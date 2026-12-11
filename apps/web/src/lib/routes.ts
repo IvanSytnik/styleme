@@ -8,8 +8,10 @@
  *   /result/:id       result; after a reload, read from the server
  *   /history          history list
  *   /history/:id      one past result
+ *
+ * Client-safe: imports nothing heavy. Id validation for the pages lives in
+ * route-params.ts, because it needs zod (M2-09).
  */
-import { idParamSchema } from '@styleme/shared';
 
 export const ROUTES = {
   upload: '/',
@@ -19,8 +21,6 @@ export const ROUTES = {
   history: '/history',
   historyDetail: (id: string) => `/history/${id}`,
 } as const;
-
-export const isValidId = (id: string): boolean => idParamSchema.safeParse({ id }).success;
 
 /** Private screens: never indexed. */
 export const PRIVATE_PAGE_ROBOTS = { index: false, follow: false } as const;

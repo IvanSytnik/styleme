@@ -19,6 +19,19 @@ const nextConfig: NextConfig = {
   // Transpile workspace packages — shared types/constants live there.
   transpilePackages: ['@styleme/shared'],
 
+  // M2-09 (PERF-01): bundle shared from its TypeScript source, not from the
+  // CommonJS `dist` the api needs. Bundlers cannot drop unused exports from
+  // CommonJS, so one client import of a constant pulled in every schema and
+  // the whole CommonJS build of zod, its locale tables included (~100 KB gzip
+  // on every page). From ES modules with `sideEffects: false` in shared's
+  // package.json, only what is imported ships. Types still come from `dist`,
+  // so `npm run build:shared` is still needed for typecheck.
+  turbopack: {
+    resolveAlias: {
+      '@styleme/shared': '../../packages/shared/src/index.ts',
+    },
+  },
+
   reactStrictMode: true,
 
   // M1-17 (SEC-04): CSP, Permissions-Policy and friends on every response.

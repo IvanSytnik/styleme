@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-import { clientEventSchema, type ClientEventInput } from '@styleme/shared';
+import { EVENT_REF_PATTERN, type ClientEventInput } from '@styleme/shared';
 
 import { api } from './api-client';
 import { useAuth } from './auth-provider';
@@ -32,7 +32,8 @@ function pageRef(): string | undefined {
     refRead = true;
     const raw = new URLSearchParams(window.location.search).get('ref') ?? undefined;
     // Only keep refs the api would accept; anything else is dropped here.
-    landingRef = raw && clientEventSchema.safeParse({ name: 'visit', ref: raw }).success ? raw : undefined;
+    // The pattern, not the schema: zod would load on every page (M2-09).
+    landingRef = raw && EVENT_REF_PATTERN.test(raw) ? raw : undefined;
   }
   return landingRef;
 }

@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { ProcessingScreen } from '@/features/processing/components/processing-screen';
-import { isValidId, PRIVATE_PAGE_ROBOTS } from '@/lib/routes';
+import { isValidId } from '@/lib/route-params';
+import { PRIVATE_PAGE_ROBOTS } from '@/lib/routes';
 
 export const metadata: Metadata = { robots: PRIVATE_PAGE_ROBOTS };
 
