@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/env', () => ({ env: {}, hasUpstash: false, redisKeyPrefix: '' }));
 vi.mock('../src/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 
-import { ipBucket } from '../src/lib/ip-cap';
+import { ipBucket } from '../src/lib/daily-caps';
 
 describe('ipBucket', () => {
   it.each([

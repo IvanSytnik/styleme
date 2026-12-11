@@ -87,6 +87,13 @@ const envSchema = z.object({
   TRANSFORM_PER_IP_PER_DAY: optionalEnv(z.coerce.number().int().positive()),
 
   /**
+   * M2-00 (ADR-021): generations per UTC day for the whole service, the
+   * daily budget breaker. Overrides RATE_LIMITS.TRANSFORM_GLOBAL_PER_DAY;
+   * 0 turns generation off (kill switch).
+   */
+  TRANSFORM_GLOBAL_PER_DAY: optionalEnv(z.coerce.number().int().min(0)),
+
+  /**
    * Rewarded-ad endpoints (ad-session, grant-reward). Unset means on outside
    * production and OFF in production: while the web app shows no ads, a
    * script must not farm credits through them (SEC-02).

@@ -27,7 +27,7 @@ import { AD_REWARDS, QUOTA } from '@styleme/shared';
 import { assertNoProductionHosts } from '@styleme/shared/env-guard';
 
 import { createAdSessionService } from '../src/lib/ad-session';
-import { createIpCapService } from '../src/lib/ip-cap';
+import { createDailyCap, createIpCapService } from '../src/lib/daily-caps';
 import { createQuotaService } from '../src/lib/quota';
 import { InMemoryRedis, createUpstashRedis, type RedisLike } from '../src/lib/redis';
 import { withKeyPrefix } from '../src/lib/redis-prefix';
@@ -405,6 +405,12 @@ for (const backend of backends) {
 
       // An IPv4 network has its own bucket.
       expect((await cap.reserve(ip)).ok).toBe(true);
+    });
+
+    it('a cap of 0 refuses everything (kill switch)', async () => {
+      const off = createDailyCap(backend.make(), `global-${randomUUID()}`, 0);
+      expect((await off.reserve('all')).ok).toBe(false);
+      expect((await off.reserve('all')).ok).toBe(false);
     });
 
     it('incrby keeps the TTL and round-trips as a number', async () => {

@@ -45,6 +45,8 @@
  * unbilled). The credit is refunded whenever the user gets no result; the
  * network slot only when the upstream call never succeeded, because the
  * cap counts spend. Redis failing here answers 503 (fail closed).
+ * M2-00 (ADR-021): a third reservation, the service's daily cap (budget
+ * breaker); full → 429 CAPACITY_REACHED until midnight UTC.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -74,7 +76,14 @@ import { recordEvent } from '../db/events';
 import { insertGeneration } from '../db/generations';
 import { env, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
-import { ipBucket, releaseIpSlot, reserveIpSlot, type IpSlot } from '../lib/ip-cap';
+import {
+  GLOBAL_DAILY_CAP,
+  ipBucket,
+  releaseGlobalSlot,
+  releaseIpSlot,
+  reserveGlobalSlot,
+  reserveIpSlot,
+} from '../lib/daily-caps';
 import { refundCredit, reserveCredit, type CreditReservation } from '../lib/quota';
 import { persistResult, signResultPaths } from '../lib/result-storage';
 import { runReplicateMock } from '../lib/replicate-mock';
@@ -223,7 +232,8 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     void recordEvent({ name, userId: args.userId, props: { mode: args.mode, ...props } });
   };
 
-  // 1. Reserve a credit, then a slot of the network's daily cap.
+  // 1. Reserve a credit, then a slot of the network's and the service's
+  //    daily caps. Each reservation adds its release to `caps`.
   const credit = await failClosed(() => reserveCredit(args.userId));
   if (!credit.ok) {
     event('quota_hit', { scope: 'user' });
@@ -231,25 +241,39 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
       balance: credit.balance,
     });
   }
-  let ipSlot: IpSlot;
+  const caps: Array<() => Promise<void>> = [];
   try {
-    const slot = await failClosed(() => reserveIpSlot(args.ip));
-    if (!slot.ok) {
+    const ipSlot = await failClosed(() => reserveIpSlot(args.ip));
+    if (!ipSlot.ok) {
       event('quota_hit', { scope: 'ip' });
       throw new HttpError(
         429,
         ERROR_CODES.DAILY_LIMIT_REACHED,
         'Daily generation limit reached for this network',
-        { retryAfterSeconds: slot.resetInSeconds },
+        { retryAfterSeconds: ipSlot.resetInSeconds },
       );
     }
-    ipSlot = slot.slot;
+    caps.push(() => releaseIpSlot(ipSlot.slot));
     logger.info(
-      { userId: args.userId, ipBucket: ipBucket(args.ip), used: slot.used, forwardedHops: args.forwardedHops },
+      { userId: args.userId, ipBucket: ipBucket(args.ip), used: ipSlot.used, forwardedHops: args.forwardedHops },
       '[caps] ip slot',
     );
+
+    const globalSlot = await failClosed(() => reserveGlobalSlot());
+    if (!globalSlot.ok) {
+      event('quota_hit', { scope: 'global' });
+      logger.warn({ cap: GLOBAL_DAILY_CAP }, '[caps] global daily cap reached');
+      // 429, not 503: an expected state, and every 5xx is a Sentry event.
+      throw new HttpError(
+        429,
+        ERROR_CODES.CAPACITY_REACHED,
+        "Today's free capacity is used up",
+        { retryAfterSeconds: globalSlot.resetInSeconds },
+      );
+    }
+    caps.push(() => releaseGlobalSlot(globalSlot.slot));
   } catch (err) {
-    await settle({ credit: credit.reservation, ipSlot: null });
+    await settle(credit.reservation, caps);
     throw err;
   }
 
@@ -261,20 +285,19 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     return result.response;
   } catch (err) {
     event('generate_fail', { code: err instanceof HttpError ? err.code : ERROR_CODES.INTERNAL_ERROR });
-    await settle({ credit: credit.reservation, ipSlot: progress.upstreamDone ? null : ipSlot });
+    // Caps count spend: once the upstream call succeeded, its slots stay taken.
+    await settle(credit.reservation, progress.upstreamDone ? [] : caps);
     throw err;
   }
 }
 
 /**
- * Hand back what a failed transform reserved. Best effort: a failed refund
- * is logged, and the request's own error is what the client sees.
+ * Hand back what a failed transform reserved: the credit, and the cap slots
+ * passed in. Best effort: a failed refund is logged, and the request's own
+ * error is what the client sees.
  */
-async function settle({ credit, ipSlot }: { credit: CreditReservation; ipSlot: IpSlot | null }): Promise<void> {
-  const results = await Promise.allSettled([
-    refundCredit(credit),
-    ipSlot ? releaseIpSlot(ipSlot) : Promise.resolve(),
-  ]);
+async function settle(credit: CreditReservation, caps: Array<() => Promise<void>>): Promise<void> {
+  const results = await Promise.allSettled([refundCredit(credit), ...caps.map((release) => release())]);
   for (const r of results) {
     if (r.status === 'rejected') {
       logger.warn({ err: r.reason, source: credit.source }, '[transform] refund failed');

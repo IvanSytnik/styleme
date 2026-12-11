@@ -2,7 +2,8 @@
  * M1-05 (ADR-020): spend caps through the real HTTP stack.
  *
  * Redis is a real InMemoryRedis (the atomic counters are the point), env is a
- * stub with a per-network cap of 4, and Replicate is a stub. Auth runs on the
+ * stub with a per-network cap of 4 and a global cap of 6 (reset before each
+ * test), and Replicate is a stub. Auth runs on the
  * dev-user fallback (no Supabase), whose id derives from IP + User-Agent, so
  * a distinct User-Agent is a distinct anonymous user on the same network.
  */
@@ -15,12 +16,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { ERROR_CODES, QUOTA } from '@styleme/shared';
 
 const IP_CAP = 4;
+const GLOBAL_CAP = 6;
 
 const stubs = vi.hoisted(() => ({
   env: {
     REPLICATE_API_TOKEN: 'stub',
     FRONTEND_URL: 'http://localhost:3000',
     TRANSFORM_PER_IP_PER_DAY: 4,
+    TRANSFORM_GLOBAL_PER_DAY: 6,
     TRUST_PROXY_HOPS: 1,
   },
   adsEnabled: true,
@@ -85,8 +88,15 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+const globalKey = (): string => {
+  const d = new Date();
+  const day = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+  return `cap:global:all:${day}`;
+};
+
 let network: string;
-beforeEach(() => {
+beforeEach(async () => {
+  await stubs.redis.del(globalKey());
   // A fresh network per test (trust proxy = 1 takes the last XFF entry).
   testNo += 1;
   network = `198.51.100.${testNo}`;
@@ -177,6 +187,51 @@ describe('per-network daily cap (SEC-01)', () => {
     network = `${network.replace(/\d+$/, '')}${200 + testNo}`;
 
     expect((await transform('elsewhere')).status).toBe(200);
+  });
+});
+
+describe('global daily cap, the budget breaker (M2-00)', () => {
+  it('stops every network once the service-wide count is reached', async () => {
+    const networks = ['203.0.113.10', '203.0.113.11', '203.0.113.12', '203.0.113.13'];
+    const results = await Promise.all(
+      networks.flatMap((ip, n) =>
+        [0, 1].map((u) => {
+          network = ip;
+          const fd = new FormData();
+          fd.append('image', new Blob([jpeg], { type: 'image/jpeg' }), 'face.jpg');
+          fd.append('styleId', '1');
+          return fetch(`${baseUrl}/api/transform`, {
+            method: 'POST',
+            body: fd,
+            headers: { 'user-agent': `global/${testNo}/${n}/${u}`, 'x-forwarded-for': ip },
+          });
+        }),
+      ),
+    );
+
+    expect(results.filter((r) => r.status === 200)).toHaveLength(GLOBAL_CAP);
+    const refused = results.filter((r) => r.status !== 200);
+    expect(refused).toHaveLength(2);
+    for (const r of refused) {
+      expect(r.status).toBe(429);
+      const body = await r.json();
+      expect(body.error.code).toBe(ERROR_CODES.CAPACITY_REACHED);
+      expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
+    }
+    expect(stubs.replicateRun).toHaveBeenCalledTimes(GLOBAL_CAP);
+  });
+
+  it('refunds the credit and the network slot of a refused request', async () => {
+    await Promise.all(Array.from({ length: IP_CAP }, (_, i) => transform(`a${i}`)));
+    network = '203.0.113.99';
+    await Promise.all([transform('b0'), transform('b1')]);
+
+    expect((await transform('b2')).status).toBe(429);
+    expect((await balance('b2')).freeRemaining).toBe(QUOTA.FREE_DAILY);
+    // b2's network slot came back: after the breaker resets, the network has 2 left.
+    await stubs.redis.del(globalKey());
+    const after = await Promise.all([transform('b3'), transform('b4'), transform('b5')]);
+    expect(after.map((r) => r.status).sort()).toEqual([200, 200, 429]);
   });
 });
 

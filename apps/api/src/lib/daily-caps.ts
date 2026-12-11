@@ -1,5 +1,9 @@
 /**
- * Per-network daily generation cap (M1-05, ADR-020, SEC-01).
+ * Daily generation caps: per client network (M1-05, ADR-020) and global,
+ * across all users (M2-00, ADR-021). Both count generations per UTC day and
+ * are reserved before the paid upstream call, like credits.
+ *
+ * ── Per-network cap (SEC-01) ──
  *
  * The per-user quota counts per Supabase user, and anonymous users are free
  * to mint: clearing site data, a private window or a script against the
@@ -15,7 +19,15 @@
  * addresses), so counting per address would give a script unlimited fresh
  * buckets.
  *
- * Keys: `cap:ip:{bucket}:{yyyymmdd}`, expiring at the next UTC midnight.
+ * ── Global cap (M2-00, decision D-3) ──
+ *
+ * One counter for the whole service: the daily budget breaker. When it is
+ * full, every generation is refused until midnight UTC ("today's free
+ * capacity is used up"). 0 turns generation off entirely: a kill switch
+ * that needs an env change, not a new Replicate token.
+ *
+ * Keys: `cap:ip:{bucket}:{yyyymmdd}` and `cap:global:all:{yyyymmdd}`,
+ * expiring at the next UTC midnight.
  */
 
 import { isIPv4, isIPv6 } from 'node:net';
@@ -79,22 +91,24 @@ export function ipBucket(ip: string): string {
 }
 
 /** A taken slot; release it only if the upstream call did not happen. */
-export interface IpSlot {
+export interface CapSlot {
   readonly key: string;
 }
 
-export type IpReserveResult =
-  | { ok: true; slot: IpSlot; used: number }
+export type CapReserveResult =
+  | { ok: true; slot: CapSlot; used: number }
   | { ok: false; resetInSeconds: number };
 
-export interface IpCapService {
-  reserve(ip: string): Promise<IpReserveResult>;
-  release(slot: IpSlot): Promise<void>;
+export interface DailyCap {
+  /** Take one slot of `id`'s counter for today. */
+  reserve(id: string): Promise<CapReserveResult>;
+  release(slot: CapSlot): Promise<void>;
 }
 
-export function createIpCapService(redis: RedisLike, cap: number): IpCapService {
-  async function reserve(ip: string): Promise<IpReserveResult> {
-    const key = `cap:ip:${ipBucket(ip)}:${todayUTC()}`;
+/** A per-UTC-day counter family `cap:{name}:{id}:{day}` limited to `cap`. */
+export function createDailyCap(redis: RedisLike, name: string, cap: number): DailyCap {
+  async function reserve(id: string): Promise<CapReserveResult> {
+    const key = `cap:${name}:${id}:${todayUTC()}`;
     // Decided on INCR's own return value: atomic under parallel requests.
     const used = await redis.incr(key);
     if (used === 1) {
@@ -107,7 +121,7 @@ export function createIpCapService(redis: RedisLike, cap: number): IpCapService 
     return { ok: false, resetInSeconds: secondsUntilMidnightUTC() };
   }
 
-  async function release(slot: IpSlot): Promise<void> {
+  async function release(slot: CapSlot): Promise<void> {
     const used = await redis.incrby(slot.key, -1);
     // Released after midnight: the day's key had expired and came back at -1.
     if (used < 0) await redis.del(slot.key);
@@ -116,14 +130,25 @@ export function createIpCapService(redis: RedisLike, cap: number): IpCapService 
   return { reserve, release };
 }
 
+/** The per-network cap, keyed by ipBucket(ip). */
+export function createIpCapService(redis: RedisLike, cap: number): DailyCap {
+  const inner = createDailyCap(redis, 'ip', cap);
+  return { reserve: (ip) => inner.reserve(ipBucket(ip)), release: inner.release };
+}
+
 // ============================================================================
-// Default (singleton-backed) instance — route handlers import these.
+// Default (singleton-backed) instances — route handlers import these.
 // ============================================================================
 
 /** TRANSFORM_PER_IP_PER_DAY from the environment, else the shared default. */
 export const IP_DAILY_CAP = env.TRANSFORM_PER_IP_PER_DAY ?? RATE_LIMITS.TRANSFORM_PER_IP_PER_DAY;
+/** TRANSFORM_GLOBAL_PER_DAY from the environment, else the shared default. */
+export const GLOBAL_DAILY_CAP = env.TRANSFORM_GLOBAL_PER_DAY ?? RATE_LIMITS.TRANSFORM_GLOBAL_PER_DAY;
 
-const defaultService = createIpCapService(defaultRedis, IP_DAILY_CAP);
+const ipService = createIpCapService(defaultRedis, IP_DAILY_CAP);
+const globalService = createDailyCap(defaultRedis, 'global', GLOBAL_DAILY_CAP);
 
-export const reserveIpSlot = defaultService.reserve;
-export const releaseIpSlot = defaultService.release;
+export const reserveIpSlot = ipService.reserve;
+export const releaseIpSlot = ipService.release;
+export const reserveGlobalSlot = (): Promise<CapReserveResult> => globalService.reserve('all');
+export const releaseGlobalSlot = globalService.release;

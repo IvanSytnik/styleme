@@ -143,14 +143,15 @@ describe('caps and ads (M1-05, ADR-020)', () => {
 
   it('reads both from the environment', () => {
     const { env } = parseEnv(
-      { ...base, NODE_ENV: 'test', TRUST_PROXY_HOPS: '2', TRANSFORM_PER_IP_PER_DAY: '1' },
+      { ...base, NODE_ENV: 'test', TRUST_PROXY_HOPS: '2', TRANSFORM_PER_IP_PER_DAY: '1', TRANSFORM_GLOBAL_PER_DAY: '0' },
       options,
     );
     expect(env.TRUST_PROXY_HOPS).toBe(2);
     expect(env.TRANSFORM_PER_IP_PER_DAY).toBe(1);
+    expect(env.TRANSFORM_GLOBAL_PER_DAY).toBe(0);
   });
 
-  it.each([{ TRUST_PROXY_HOPS: '-1' }, { TRUST_PROXY_HOPS: '9' }, { TRANSFORM_PER_IP_PER_DAY: '0' }])(
+  it.each([{ TRUST_PROXY_HOPS: '-1' }, { TRUST_PROXY_HOPS: '9' }, { TRANSFORM_PER_IP_PER_DAY: '0' }, { TRANSFORM_GLOBAL_PER_DAY: '-1' }])(
     'rejects %o',
     (bad) => {
       expect(() => parseEnv({ ...base, NODE_ENV: 'test', ...bad }, options)).toThrow(/Invalid environment/);
