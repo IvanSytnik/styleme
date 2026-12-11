@@ -4,12 +4,21 @@
 
 import { z } from 'zod';
 
+/**
+ * Every variable reads '' as absent: Vercel, CI and the E2E config substitute
+ * '' for an unset variable, and `.url()` rejects ''. Without this, an empty
+ * NEXT_PUBLIC_SUPABASE_URL threw at import and took the whole app down
+ * instead of selecting the dev-user fallback.
+ */
+const unset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schema);
+
 const publicEnvSchema = z.object({
-  NEXT_PUBLIC_API_URL: z.string().url().default('http://localhost:3001'),
+  NEXT_PUBLIC_API_URL: unset(z.string().url().default('http://localhost:3001')),
   /** Public origin of the web app: canonical, hreflang and Open Graph URLs (M1-14). */
-  NEXT_PUBLIC_SITE_URL: z.string().url().default('https://styleme.sytnik-studio.com'),
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().optional(),
+  NEXT_PUBLIC_SITE_URL: unset(z.string().url().default('https://styleme.sytnik-studio.com')),
+  NEXT_PUBLIC_SUPABASE_URL: unset(z.string().url().optional()),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: unset(z.string().optional()),
   /**
    * Day 6 (ADR-009): which rewarded-ad provider to use.
    *  - 'dev' — built-in 15s modal, no real ad. Default for development.
@@ -19,17 +28,16 @@ const publicEnvSchema = z.object({
    *            until GPT is live, so users can't farm credits via the
    *            dev modal).
    */
-  NEXT_PUBLIC_AD_PROVIDER: z.enum(['dev', 'gpt', 'off']).default('dev'),
+  NEXT_PUBLIC_AD_PROVIDER: unset(z.enum(['dev', 'gpt', 'off']).default('dev')),
   /**
    * Wave E: Sentry error reporting. Optional; absent means reporting is off
-   * (dev, E2E). Empty string reads as absent — Vercel and CI substitute ''
-   * for an unset variable. Use the web project's DSN, not the api one.
+   * (dev, E2E). Use the web project's DSN, not the api one.
    */
-  NEXT_PUBLIC_SENTRY_DSN: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  NEXT_PUBLIC_SENTRY_DSN: unset(z.string().url().optional()),
   /** Defaults to NODE_ENV. Set per Vercel environment (production / preview). */
-  NEXT_PUBLIC_SENTRY_ENVIRONMENT: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  NEXT_PUBLIC_SENTRY_ENVIRONMENT: unset(z.string().optional()),
   /** M1-11: where "Feedback" links go (a form, not a personal address). Unset = no links. */
-  NEXT_PUBLIC_FEEDBACK_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  NEXT_PUBLIC_FEEDBACK_URL: unset(z.string().url().optional()),
 });
 
 export const publicEnv = publicEnvSchema.parse({

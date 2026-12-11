@@ -28,7 +28,8 @@ const nextConfig: NextConfig = {
       {
         source: '/:path*',
         headers: securityHeaders({
-          apiUrl: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001',
+          // `||`, not `??`: an empty value means unset, as in src/lib/env.ts.
+          apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
           supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
           sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
           isDev: process.env.NODE_ENV !== 'production',
