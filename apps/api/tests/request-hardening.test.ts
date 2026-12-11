@@ -38,7 +38,8 @@ vi.mock('@styleme/shared', async (importOriginal) => {
   const shared = await importOriginal<typeof import('@styleme/shared')>();
   return { ...shared, LIMITS: { ...shared.LIMITS, UPSTREAM_DEADLINE_MS: TEST_UPSTREAM_DEADLINE_MS } };
 });
-vi.mock('../src/env', () => ({
+vi.mock('../src/env', async () => ({
+  imageModel: (await import('../src/lib/image-models')).IMAGE_MODELS[0],
   env: stubs.env,
   hasSupabase: false,
   hasUpstash: false,

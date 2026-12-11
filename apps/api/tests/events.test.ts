@@ -16,7 +16,8 @@ const stubs = vi.hoisted(() => ({
   replicateRun: vi.fn(),
 }));
 
-vi.mock('../src/env', () => ({
+vi.mock('../src/env', async () => ({
+  imageModel: (await import('../src/lib/image-models')).IMAGE_MODELS[0],
   env: { REPLICATE_API_TOKEN: 'stub', FRONTEND_URL: 'http://localhost:3000' },
   hasSupabase: false,
   hasUpstash: false,

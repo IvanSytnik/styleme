@@ -17,6 +17,13 @@ import { z } from 'zod';
 
 import { assertNoProductionHosts } from '@styleme/shared/env-guard';
 
+import {
+  DEFAULT_IMAGE_MODEL_ID,
+  PRODUCTION_IMAGE_MODEL_IDS,
+  findImageModel,
+  type ImageModelSpec,
+} from './lib/image-models';
+
 /**
  * Treats an empty string as "not set".
  *
@@ -50,6 +57,12 @@ const envSchema = z.object({
    * production.
    */
   REPLICATE_MOCK: optionalEnv(z.enum(['0', '1', 'false', 'true'])),
+
+  /**
+   * M1-02 (ADR-022): which image model the transforms run. Only specs marked
+   * `production` in lib/image-models.ts are accepted.
+   */
+  IMAGE_MODEL: z.enum(PRODUCTION_IMAGE_MODEL_IDS).default(DEFAULT_IMAGE_MODEL_ID),
 
   // Supabase — server-side
   SUPABASE_URL: optionalEnv(z.string().url()),
@@ -113,6 +126,8 @@ export interface LoadedEnv {
   isReplicateMock: boolean;
   /** Whether the rewarded-ad endpoints answer (ADS_ENABLED). */
   adsEnabled: boolean;
+  /** The spec IMAGE_MODEL selects. */
+  imageModel: ImageModelSpec;
   /** Prepended to every Redis key: none in production, `dev:` elsewhere. */
   redisKeyPrefix: string;
 }
@@ -190,6 +205,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv, options: ParseEnvOptions = {}):
     hasSupabase: Boolean(env.SUPABASE_URL),
     hasUpstash: Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
     isReplicateMock: !isProd && (env.REPLICATE_MOCK === undefined || mockRequested),
+    imageModel: findImageModel(env.IMAGE_MODEL)!,
     adsEnabled:
       env.ADS_ENABLED === undefined ? !isProd : env.ADS_ENABLED === '1' || env.ADS_ENABLED === 'true',
     redisKeyPrefix: isProd ? '' : 'dev:',

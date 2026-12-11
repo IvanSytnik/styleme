@@ -47,6 +47,8 @@
  * cap counts spend. Redis failing here answers 503 (fail closed).
  * M2-00 (ADR-021): a third reservation, the service's daily cap (budget
  * breaker); full → 429 CAPACITY_REACHED until midnight UTC.
+ * M1-02 (ADR-022): the model id, its input shape and its cost come from the
+ * spec IMAGE_MODEL selects (lib/image-models.ts), not from this file.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -74,7 +76,7 @@ import { getPrompt } from '@styleme/shared/hairstyles/prompts';
 
 import { recordEvent } from '../db/events';
 import { insertGeneration } from '../db/generations';
-import { env, isReplicateMock } from '../env';
+import { env, imageModel, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
 import {
   GLOBAL_DAILY_CAP,
@@ -102,8 +104,6 @@ import { validate } from '../middleware/validate';
 
 export const transformRouter = Router();
 
-// nano-banana cost ~$0.039 per call = 39 tenths of a cent. Stored for billing.
-const COST_CENTS_PER_GENERATION = 4;
 
 /** Catalog domain of every route in this file (ADR-010 seam 1). */
 const TRANSFORM_DOMAIN: CatalogDomain = 'hairstyle';
@@ -169,7 +169,7 @@ async function runReplicateAttempts(
       // The signal also reaches run(), which cancels the prediction at its
       // next poll, so an abandoned run stops being billed.
       return await raceAbort(
-        replicate.run('google/nano-banana', {
+        replicate.run(imageModel.replicateModel, {
           input: input as Record<string, unknown>,
           signal: deadline,
         }),
@@ -317,10 +317,11 @@ async function generate(
   const refDataUrl = args.refBuffer ? toDataUrl(await prepareImage(args.refBuffer)) : undefined;
 
   // 3. Call upstream with retry
-  const input = {
-    prompt: args.prompt,
-    image_input: refDataUrl ? [mainDataUrl, refDataUrl] : [mainDataUrl],
-  };
+  const images = refDataUrl ? [mainDataUrl, refDataUrl] : [mainDataUrl];
+  if (images.length > imageModel.maxInputImages) {
+    throw new HttpError(400, ERROR_CODES.NOT_IMPLEMENTED, 'This mode is not available right now');
+  }
+  const input = imageModel.buildInput(args.prompt, images);
   let resultUrl: string;
   try {
     const output = await runReplicateWithRetry(input, args.userId);
@@ -359,7 +360,8 @@ async function generate(
     customPrompt: args.customPrompt,
     resultUrl,
     resultPath,
-    costCents: COST_CENTS_PER_GENERATION,
+    // Production specs always carry a cost (env-config admits no other).
+    costCents: imageModel.costCents ?? 0,
   });
 
   const signed = resultPath ? await signResultPaths([resultPath]) : undefined;

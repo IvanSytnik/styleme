@@ -32,7 +32,8 @@ vi.mock('@styleme/shared', async (importOriginal) => {
   const shared = await importOriginal<typeof import('@styleme/shared')>();
   return { ...shared, LIMITS: { ...shared.LIMITS, PERSIST_RESULT_TIMEOUT_MS: 300 } };
 });
-vi.mock('../src/env', () => ({
+vi.mock('../src/env', async () => ({
+  imageModel: (await import('../src/lib/image-models')).IMAGE_MODELS[0],
   env: { REPLICATE_API_TOKEN: 'stub', FRONTEND_URL: 'http://localhost:3000' },
   hasSupabase: false,
   hasUpstash: false,

@@ -21,4 +21,5 @@ export const hasSupabase = loaded.hasSupabase;
 export const hasUpstash = loaded.hasUpstash;
 export const isReplicateMock = loaded.isReplicateMock;
 export const adsEnabled = loaded.adsEnabled;
+export const imageModel = loaded.imageModel;
 export const redisKeyPrefix = loaded.redisKeyPrefix;

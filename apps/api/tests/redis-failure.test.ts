@@ -33,7 +33,8 @@ const stubs = vi.hoisted(() => ({
   listGenerations: vi.fn(),
 }));
 
-vi.mock('../src/env', () => ({
+vi.mock('../src/env', async () => ({
+  imageModel: (await import('../src/lib/image-models')).IMAGE_MODELS[0],
   env: stubs.env,
   get hasSupabase() {
     return stubs.hasSupabase;

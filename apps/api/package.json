@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "bakeoff": "tsc && node dist/scripts/bakeoff.js"
   },
   "dependencies": {
     "@sentry/node": "11.12.0",
