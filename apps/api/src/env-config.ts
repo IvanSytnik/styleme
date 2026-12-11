@@ -57,6 +57,11 @@ const envSchema = z.object({
    * production.
    */
   REPLICATE_MOCK: optionalEnv(z.enum(['0', '1', 'false', 'true'])),
+  /**
+   * M2-06: how long the mock "runs" (default 300 ms). Raise it to reload or
+   * navigate mid-generation in a manual or E2E check of resume.
+   */
+  REPLICATE_MOCK_LATENCY_MS: optionalEnv(z.coerce.number().int().min(0).max(120_000)),
 
   /**
    * M1-02 (ADR-022): which image model the transforms run. Only specs marked

@@ -8,7 +8,7 @@
  *    pre-check + consume, sharp optimization, DB insert, balance snapshot.
  *  - Returns a data-URL string — one of the shapes extractResultUrl
  *    already accepts, so zero special-casing downstream.
- *  - Artificial ~300ms latency so the web app's processing screen actually
+ *  - Artificial ~300ms latency (REPLICATE_MOCK_LATENCY_MS) so the web app's processing screen actually
  *    renders and E2E asserts the real state transition, not an instant jump.
  *
  * Hotfix (post-Wave-2a manual smoke): the original mock was a 16x16
@@ -20,7 +20,10 @@
  * content, so this does not change any test's pass/fail behavior.
  */
 
-const MOCK_LATENCY_MS = 300;
+import { env } from '../env';
+
+/** M2-06: REPLICATE_MOCK_LATENCY_MS overrides it, to test resume mid-run. */
+const MOCK_LATENCY_MS = env.REPLICATE_MOCK_LATENCY_MS ?? 300;
 
 // 64x64 JPEG: diagonal gradient background + a circle, ~1.2KB.
 // Visibly non-blank when rendered, unlike the old solid-color version.
