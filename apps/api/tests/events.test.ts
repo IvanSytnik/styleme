@@ -44,7 +44,12 @@ vi.mock('../src/lib/redis', () => ({
 }));
 vi.mock('../src/lib/quota', () => ({
   getBalance: vi.fn(async () => stubs.balance),
-  consumeOne: vi.fn(async () => ({ ok: true, balance: { ...stubs.balance, freeRemaining: 2 } })),
+  reserveCredit: vi.fn(async () =>
+    stubs.balance.freeRemaining + stubs.balance.rewarded > 0
+      ? { ok: true, reservation: { source: 'free', key: 'k' }, balance: { ...stubs.balance, freeRemaining: 2 } }
+      : { ok: false, balance: stubs.balance },
+  ),
+  refundCredit: vi.fn(async () => undefined),
 }));
 vi.mock('../src/lib/result-storage', () => ({
   persistResult: vi.fn(async () => null),
@@ -159,6 +164,7 @@ describe('transform events', () => {
     expect((await transform()).status).toBe(403);
 
     await vi.waitFor(() => expect(names()).toEqual(['quota_hit']));
+    expect(stubs.inserts[0]!.props).toEqual({ mode: 'preset', scope: 'user' });
   });
 
   it('records generate_fail with the error code', async () => {

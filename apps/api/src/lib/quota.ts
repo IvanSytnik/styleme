@@ -18,6 +18,10 @@
  * with `toInt` — Upstash auto-deserializes "3" → number 3, so
  * `parseInt(value, 10)` only worked via implicit String() coercion.
  * Now explicit and covered by the contract test.
+ *
+ * M1-05 (ADR-020): `consumeOne` (charge after the upstream call, after a
+ * racy pre-flight read) is replaced by `reserveCredit` before the call and
+ * `refundCredit` when the user gets no result. Grants are atomic too.
  */
 
 import type { BillingBalance } from '@styleme/shared';
@@ -46,15 +50,31 @@ function toInt(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export type ConsumeResult =
-  | { ok: true; source: 'free' | 'rewarded'; balance: BillingBalance }
+export type CreditSource = 'free' | 'rewarded';
+
+/**
+ * A credit taken out of a pool before the paid upstream call (M1-05). Pass
+ * it back to `refundCredit` if the user does not get a result. Opaque to
+ * callers: it remembers the exact key, so a refund after midnight UTC goes
+ * back to the day it was taken from, not into tomorrow's allowance.
+ */
+export interface CreditReservation {
+  readonly source: CreditSource;
+  readonly key: string;
+}
+
+export type ReserveResult =
+  | { ok: true; reservation: CreditReservation; balance: BillingBalance }
   | { ok: false; balance: BillingBalance };
 
 export interface QuotaService {
   getBalance(userId: string): Promise<BillingBalance>;
-  consumeOne(userId: string): Promise<ConsumeResult>;
+  reserveCredit(userId: string): Promise<ReserveResult>;
+  refundCredit(reservation: CreditReservation): Promise<void>;
   grantRewarded(userId: string, amount?: number): Promise<BillingBalance>;
 }
+
+const REWARD_TTL_SECONDS = QUOTA.REWARD_TTL_DAYS * 24 * 3600;
 
 export function createQuotaService(redis: RedisLike): QuotaService {
   async function getBalance(userId: string): Promise<BillingBalance> {
@@ -65,7 +85,9 @@ export function createQuotaService(redis: RedisLike): QuotaService {
     ]);
 
     const usedFree = toInt(usedFreeRaw);
-    const rewarded = toInt(rewardedRaw);
+    // Clamped: a reservation in flight can leave the counter at -1 for the
+    // length of one round trip (see reserveCredit).
+    const rewarded = Math.max(0, toInt(rewardedRaw));
     const freeResetInSeconds = ttl > 0 ? ttl : secondsUntilMidnightUTC();
 
     return {
@@ -77,58 +99,84 @@ export function createQuotaService(redis: RedisLike): QuotaService {
   }
 
   /**
-   * Atomically consume one credit. Tries free pool first, then rewarded.
+   * Take one credit, free pool first, then rewarded (M1-05, SEC-07).
    *
-   * NOTE: this is not transactionally atomic across the two pools (Redis
-   * doesn't trivially support that across keys without Lua). For our load
-   * the race window is negligible — at worst a user gets one extra credit
-   * during a millisecond-level concurrent burst. We document this here
-   * rather than over-engineering with Lua scripts.
+   * Every decision is made on the value an atomic INCR/INCRBY returns, never
+   * on a value read earlier, so N parallel requests can take at most the
+   * credits that exist. Before this, a pre-flight read let 10 parallel
+   * transforms through on 1 credit and charged after the upstream call.
+   *
+   * An over-shoot is undone with a second increment. Between the two, a
+   * concurrent request can see the pool as fuller than it is and be refused
+   * although a credit is about to come back: a false "no credits", never a
+   * free generation.
    */
-  async function consumeOne(userId: string): Promise<ConsumeResult> {
-    const usedFree = toInt(await redis.get(freeKey(userId)));
-
-    if (usedFree < QUOTA.FREE_DAILY) {
-      const next = await redis.incr(freeKey(userId));
-      if (next === 1) {
-        await redis.expire(freeKey(userId), secondsUntilMidnightUTC());
-      }
-      if (next <= QUOTA.FREE_DAILY) {
-        const balance = await getBalance(userId);
-        return { ok: true, source: 'free', balance };
-      }
-      // Race lost: someone consumed concurrently. Fall through to rewarded.
+  async function reserveCredit(userId: string): Promise<ReserveResult> {
+    const free = freeKey(userId);
+    const used = await redis.incr(free);
+    if (used === 1) {
+      await redis.expire(free, secondsUntilMidnightUTC());
     }
-
-    const rewarded = toInt(await redis.get(rewardedKey(userId)));
-
-    if (rewarded > 0) {
-      await redis.set(rewardedKey(userId), String(rewarded - 1), {
-        ex: QUOTA.REWARD_TTL_DAYS * 24 * 3600,
-      });
-      const balance = await getBalance(userId);
-      return { ok: true, source: 'rewarded', balance };
+    if (used <= QUOTA.FREE_DAILY) {
+      return {
+        ok: true,
+        reservation: { source: 'free', key: free },
+        balance: await getBalance(userId),
+      };
     }
+    await redis.incrby(free, -1);
 
-    const balance = await getBalance(userId);
-    return { ok: false, balance };
+    const rewarded = rewardedKey(userId);
+    const left = await redis.incrby(rewarded, -1);
+    if (left >= 0) {
+      return {
+        ok: true,
+        reservation: { source: 'rewarded', key: rewarded },
+        balance: await getBalance(userId),
+      };
+    }
+    await redis.incrby(rewarded, 1);
+    // The decrement may have created the key; never leave it without a TTL.
+    if ((await redis.ttl(rewarded)) === -1) {
+      await redis.expire(rewarded, REWARD_TTL_SECONDS);
+    }
+    return { ok: false, balance: await getBalance(userId) };
+  }
+
+  /** Give a reserved credit back: the user got no result for it. */
+  async function refundCredit(reservation: CreditReservation): Promise<void> {
+    if (reservation.source === 'free') {
+      const used = await redis.incrby(reservation.key, -1);
+      // The day's key expired before the refund and was recreated at -1:
+      // drop it rather than leave a key with no TTL.
+      if (used < 0) await redis.del(reservation.key);
+      return;
+    }
+    await redis.incrby(reservation.key, 1);
+    await redis.expire(reservation.key, REWARD_TTL_SECONDS);
   }
 
   /**
-   * Grant rewarded credits. Capped at MAX_REWARDED_BALANCE.
+   * Grant rewarded credits, capped at MAX_REWARDED_BALANCE. Atomic: each
+   * caller removes only its own share of any excess, so parallel grants
+   * settle exactly at the cap (the old get-then-set lost updates).
    *
    * Caller (route handler) is responsible for verifying the ad session
    * (nonce contour) BEFORE invoking this — no verification here, this is
    * a low-level primitive.
    */
   async function grantRewarded(userId: string, amount = 1): Promise<BillingBalance> {
-    const currentNum = toInt(await redis.get(rewardedKey(userId)));
-    const next = Math.min(QUOTA.MAX_REWARDED_BALANCE, currentNum + amount);
-    await redis.set(rewardedKey(userId), String(next), { ex: QUOTA.REWARD_TTL_DAYS * 24 * 3600 });
+    const key = rewardedKey(userId);
+    const next = await redis.incrby(key, amount);
+    const excess = Math.min(amount, next - QUOTA.MAX_REWARDED_BALANCE);
+    if (excess > 0) {
+      await redis.incrby(key, -excess);
+    }
+    await redis.expire(key, REWARD_TTL_SECONDS);
     return getBalance(userId);
   }
 
-  return { getBalance, consumeOne, grantRewarded };
+  return { getBalance, reserveCredit, refundCredit, grantRewarded };
 }
 
 // ============================================================================
@@ -138,5 +186,6 @@ export function createQuotaService(redis: RedisLike): QuotaService {
 const defaultService = createQuotaService(defaultRedis);
 
 export const getBalance = defaultService.getBalance;
-export const consumeOne = defaultService.consumeOne;
+export const reserveCredit = defaultService.reserveCredit;
+export const refundCredit = defaultService.refundCredit;
 export const grantRewarded = defaultService.grantRewarded;

@@ -40,7 +40,8 @@ import { transformRouter } from './routes/transform';
 export function createApp(): Express {
   const app = express();
 
-  app.set('trust proxy', 1);
+  // M1-05 / SEC-08: hop count from the environment (default 1), see env-config.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS ?? 1);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 

@@ -26,6 +26,9 @@
  * M1-04: Upstash commands are bounded — 2 retries and a 2 s timeout per
  * command — instead of the SDK's unbounded defaults (see createUpstashRedis).
  *
+ * M1-05: `incrby` added — every check-then-write on counters became a single
+ * atomic increment whose return value decides (ADR-020).
+ *
  * ADR-013: the singleton is wrapped with the environment key prefix
  * (`dev:` outside production, none in production) — see redis-prefix.ts.
  */
@@ -45,6 +48,12 @@ export interface RedisLike {
   get(key: string): Promise<unknown>;
   set(key: string, value: string, opts?: { ex?: number }): Promise<unknown>;
   incr(key: string): Promise<number>;
+  /**
+   * Adds `increment` (may be negative) and returns the new value; a missing
+   * key counts as 0. Like INCR it keeps the key's TTL. M1-05: the atomic
+   * primitive behind credit reservation, refund and capped grants.
+   */
+  incrby(key: string, increment: number): Promise<number>;
   expire(key: string, seconds: number): Promise<unknown>;
   ttl(key: string): Promise<number>;
   /** Returns the number of keys removed (0 or 1 for a single key). */
@@ -76,6 +85,17 @@ export class InMemoryRedis implements RedisLike {
     this.cleanup(key);
     const current = this.store.get(key);
     const next = current ? parseInt(current.value, 10) + 1 : 1;
+    this.store.set(key, {
+      value: String(next),
+      expiresAt: current?.expiresAt ?? null,
+    });
+    return next;
+  }
+
+  async incrby(key: string, increment: number): Promise<number> {
+    this.cleanup(key);
+    const current = this.store.get(key);
+    const next = (current ? parseInt(current.value, 10) : 0) + increment;
     this.store.set(key, {
       value: String(next),
       expiresAt: current?.expiresAt ?? null,

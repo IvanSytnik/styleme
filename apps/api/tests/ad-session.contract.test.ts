@@ -23,10 +23,11 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { AD_REWARDS } from '@styleme/shared';
+import { AD_REWARDS, QUOTA } from '@styleme/shared';
 import { assertNoProductionHosts } from '@styleme/shared/env-guard';
 
 import { createAdSessionService } from '../src/lib/ad-session';
+import { createIpCapService } from '../src/lib/ip-cap';
 import { createQuotaService } from '../src/lib/quota';
 import { InMemoryRedis, createUpstashRedis, type RedisLike } from '../src/lib/redis';
 import { withKeyPrefix } from '../src/lib/redis-prefix';
@@ -119,7 +120,7 @@ for (const backend of backends) {
       clock.advanceSeconds(AD_REWARDS.MIN_WATCH_SECONDS + 1);
 
       const first = await svc.claimAdSession(userId, issued.nonce);
-      expect(first).toEqual({ ok: true });
+      expect(first).toMatchObject({ ok: true });
 
       // Replay of the same nonce must be rejected (atomic burn).
       const replay = await svc.claimAdSession(userId, issued.nonce);
@@ -143,7 +144,7 @@ for (const backend of backends) {
       // Nonce must survive the early attempt so an honest client can retry.
       clock.advanceSeconds(3);
       const later = await svc.claimAdSession(userId, issued.nonce);
-      expect(later).toEqual({ ok: true });
+      expect(later).toMatchObject({ ok: true });
     });
 
     it('rejects cross-user replay (nonce bound to issuing user)', async () => {
@@ -163,7 +164,7 @@ for (const backend of backends) {
 
       // And the rightful owner can still claim.
       const own = await svc.claimAdSession(alice, issued.nonce);
-      expect(own).toEqual({ ok: true });
+      expect(own).toMatchObject({ ok: true });
     });
 
     it('rejects fabricated nonces', async () => {
@@ -189,7 +190,7 @@ for (const backend of backends) {
         if (!issued.ok) return;
         clock.advanceSeconds(AD_REWARDS.MIN_WATCH_SECONDS + 1);
         const claimed = await svc.claimAdSession(userId, issued.nonce);
-        expect(claimed).toEqual({ ok: true });
+        expect(claimed).toMatchObject({ ok: true });
       }
 
       // Cap at issue.
@@ -209,33 +210,105 @@ for (const backend of backends) {
       expect(raw).toBe(payload);
       await redis.del(key);
     });
+
+    it('caps parallel claims at MAX_VIEWS_PER_DAY (regression: 30/30 passed a cap of 10)', async () => {
+      const redis = backend.make();
+      const clock = makeClock();
+      const svc = createAdSessionService(redis, clock.now);
+      const userId = `test-${randomUUID()}`;
+
+      const nonces: string[] = [];
+      for (let i = 0; i < AD_REWARDS.MAX_SESSIONS_PER_DAY; i += 1) {
+        const issued = await svc.issueAdSession(userId);
+        if (issued.ok) nonces.push(issued.nonce);
+      }
+      expect(nonces).toHaveLength(AD_REWARDS.MAX_SESSIONS_PER_DAY);
+      clock.advanceSeconds(AD_REWARDS.MIN_WATCH_SECONDS + 1);
+
+      const claims = await Promise.all(nonces.map((n) => svc.claimAdSession(userId, n)));
+
+      expect(claims.filter((c) => c.ok)).toHaveLength(AD_REWARDS.MAX_VIEWS_PER_DAY);
+      expect(claims.filter((c) => !c.ok && c.reason === 'cap')).toHaveLength(
+        AD_REWARDS.MAX_SESSIONS_PER_DAY - AD_REWARDS.MAX_VIEWS_PER_DAY,
+      );
+    });
+
+    it('caps sessions started per day at MAX_SESSIONS_PER_DAY', async () => {
+      const redis = backend.make();
+      const svc = createAdSessionService(redis);
+      const userId = `test-${randomUUID()}`;
+
+      for (let i = 0; i < AD_REWARDS.MAX_SESSIONS_PER_DAY; i += 1) {
+        expect((await svc.issueAdSession(userId)).ok).toBe(true);
+      }
+      expect(await svc.issueAdSession(userId)).toEqual({ ok: false, reason: 'cap' });
+    });
+
+    it('parallel claims of ONE nonce succeed exactly once and count one view', async () => {
+      const redis = backend.make();
+      const clock = makeClock();
+      const svc = createAdSessionService(redis, clock.now);
+      const userId = `test-${randomUUID()}`;
+
+      const issued = await svc.issueAdSession(userId);
+      if (!issued.ok) throw new Error('issue failed');
+      clock.advanceSeconds(AD_REWARDS.MIN_WATCH_SECONDS + 1);
+
+      const claims = await Promise.all(
+        Array.from({ length: 5 }, () => svc.claimAdSession(userId, issued.nonce)),
+      );
+
+      expect(claims.filter((c) => c.ok)).toHaveLength(1);
+      const next = await svc.issueAdSession(userId);
+      expect(next.ok && next.viewsRemainingToday).toBe(AD_REWARDS.MAX_VIEWS_PER_DAY - 2);
+    });
+
+    it('undo gives the view and the nonce back for a retry', async () => {
+      const redis = backend.make();
+      const clock = makeClock();
+      const svc = createAdSessionService(redis, clock.now);
+      const userId = `test-${randomUUID()}`;
+
+      const issued = await svc.issueAdSession(userId);
+      if (!issued.ok) throw new Error('issue failed');
+      clock.advanceSeconds(AD_REWARDS.MIN_WATCH_SECONDS + 1);
+
+      const first = await svc.claimAdSession(userId, issued.nonce);
+      if (!first.ok) throw new Error('claim failed');
+      await first.undo();
+
+      const retry = await svc.claimAdSession(userId, issued.nonce);
+      expect(retry).toMatchObject({ ok: true });
+      const next = await svc.issueAdSession(userId);
+      expect(next.ok && next.viewsRemainingToday).toBe(AD_REWARDS.MAX_VIEWS_PER_DAY - 2);
+    });
   });
 
   describe.skipIf(!backend.enabled)(`quota contract [${backend.name}]`, () => {
-    it('free pool: consume down to zero, then refuse', async () => {
+    it('free pool: reserve down to zero, then refuse', async () => {
       const redis = backend.make();
       const quota = createQuotaService(redis);
       const userId = `test-${randomUUID()}`;
 
       const initial = await quota.getBalance(userId);
-      expect(initial.freeRemaining).toBe(initial.freeDaily);
+      expect(initial.freeRemaining).toBe(QUOTA.FREE_DAILY);
       expect(initial.rewarded).toBe(0);
 
-      for (let i = 1; i <= initial.freeDaily; i += 1) {
-        const r = await quota.consumeOne(userId);
+      for (let i = 1; i <= QUOTA.FREE_DAILY; i += 1) {
+        const r = await quota.reserveCredit(userId);
         expect(r.ok).toBe(true);
         if (r.ok) {
-          expect(r.source).toBe('free');
-          expect(r.balance.freeRemaining).toBe(initial.freeDaily - i);
+          expect(r.reservation.source).toBe('free');
+          expect(r.balance.freeRemaining).toBe(QUOTA.FREE_DAILY - i);
         }
       }
 
-      const exhausted = await quota.consumeOne(userId);
+      const exhausted = await quota.reserveCredit(userId);
       expect(exhausted.ok).toBe(false);
-      expect(exhausted.balance.freeRemaining).toBe(0);
+      expect(exhausted.balance).toMatchObject({ freeRemaining: 0, rewarded: 0 });
     });
 
-    it('rewarded pool: grant, cap at MAX_REWARDED_BALANCE, consume after free exhausted', async () => {
+    it('rewarded pool: grant, cap at MAX_REWARDED_BALANCE, reserve after free exhausted', async () => {
       const redis = backend.make();
       const quota = createQuotaService(redis);
       const userId = `test-${randomUUID()}`;
@@ -245,21 +318,110 @@ for (const backend of backends) {
       const b1 = await quota.grantRewarded(userId, 3);
       expect(b1.rewarded).toBe(3);
       const b2 = await quota.grantRewarded(userId, 1000);
-      const { QUOTA } = await import('@styleme/shared');
       expect(b2.rewarded).toBe(QUOTA.MAX_REWARDED_BALANCE);
 
       // Exhaust free first (consumption order), then rewarded kicks in.
-      const daily = b2.freeDaily;
-      for (let i = 0; i < daily; i += 1) {
-        const r = await quota.consumeOne(userId);
-        expect(r.ok && r.source === 'free').toBe(true);
+      for (let i = 0; i < QUOTA.FREE_DAILY; i += 1) {
+        const r = await quota.reserveCredit(userId);
+        expect(r.ok && r.reservation.source === 'free').toBe(true);
       }
-      const fromRewarded = await quota.consumeOne(userId);
+      const fromRewarded = await quota.reserveCredit(userId);
       expect(fromRewarded.ok).toBe(true);
       if (fromRewarded.ok) {
-        expect(fromRewarded.source).toBe('rewarded');
+        expect(fromRewarded.reservation.source).toBe('rewarded');
         expect(fromRewarded.balance.rewarded).toBe(QUOTA.MAX_REWARDED_BALANCE - 1);
       }
     });
+
+    it('parallel reservations take exactly the credits that exist (regression: 9/10 unbilled)', async () => {
+      const redis = backend.make();
+      const quota = createQuotaService(redis);
+      const userId = `test-${randomUUID()}`;
+      await quota.grantRewarded(userId, 2);
+      const credits = QUOTA.FREE_DAILY + 2;
+
+      const results = await Promise.all(Array.from({ length: 12 }, () => quota.reserveCredit(userId)));
+
+      expect(results.filter((r) => r.ok)).toHaveLength(credits);
+      const balance = await quota.getBalance(userId);
+      expect(balance).toMatchObject({ freeRemaining: 0, rewarded: 0 });
+      // The refused requests left no negative residue behind.
+      expect(toNumber(await redis.get(`quota:rewarded:${userId}`))).toBe(0);
+    });
+
+    it('refund returns a credit to the pool it came from', async () => {
+      const redis = backend.make();
+      const quota = createQuotaService(redis);
+      const userId = `test-${randomUUID()}`;
+      await quota.grantRewarded(userId, 1);
+
+      const taken = [];
+      for (let i = 0; i <= QUOTA.FREE_DAILY; i += 1) {
+        const r = await quota.reserveCredit(userId);
+        if (!r.ok) throw new Error('reserve failed');
+        taken.push(r.reservation);
+      }
+      expect(await quota.getBalance(userId)).toMatchObject({ freeRemaining: 0, rewarded: 0 });
+
+      await quota.refundCredit(taken[0]!);
+      await quota.refundCredit(taken[QUOTA.FREE_DAILY]!);
+
+      expect(await quota.getBalance(userId)).toMatchObject({ freeRemaining: 1, rewarded: 1 });
+      expect(await redis.ttl(`quota:rewarded:${userId}`)).toBeGreaterThan(0);
+    });
+
+    it('parallel grants settle exactly at MAX_REWARDED_BALANCE', async () => {
+      const redis = backend.make();
+      const quota = createQuotaService(redis);
+      const userId = `test-${randomUUID()}`;
+      await quota.grantRewarded(userId, QUOTA.MAX_REWARDED_BALANCE - 2);
+
+      await Promise.all(Array.from({ length: 6 }, () => quota.grantRewarded(userId, 1)));
+
+      expect((await quota.getBalance(userId)).rewarded).toBe(QUOTA.MAX_REWARDED_BALANCE);
+    });
   });
+
+  describe.skipIf(!backend.enabled)(`ip cap contract [${backend.name}]`, () => {
+    it('parallel reservations from one network stop at the cap; release frees a slot', async () => {
+      const redis = backend.make();
+      const cap = createIpCapService(redis, 4);
+      const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
+      // A per-test bucket: IPv6 under a random /64.
+      const v6 = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1::`;
+
+      const results = await Promise.all(Array.from({ length: 9 }, (_, i) => cap.reserve(`${v6}${i + 1}`)));
+
+      const ok = results.filter((r) => r.ok);
+      expect(ok).toHaveLength(4);
+      const refused = results.find((r) => !r.ok);
+      expect(refused && !refused.ok && refused.resetInSeconds).toBeGreaterThan(0);
+
+      const first = ok[0]!;
+      if (!first.ok) throw new Error('unreachable');
+      await cap.release(first.slot);
+      expect((await cap.reserve(`${v6}abcd`)).ok).toBe(true);
+      expect((await cap.reserve(`${v6}abce`)).ok).toBe(false);
+
+      // An IPv4 network has its own bucket.
+      expect((await cap.reserve(ip)).ok).toBe(true);
+    });
+
+    it('incrby keeps the TTL and round-trips as a number', async () => {
+      const redis = backend.make();
+      const key = `probe:${randomUUID()}`;
+      await redis.incr(key);
+      await redis.expire(key, 60);
+      expect(await redis.incrby(key, 4)).toBe(5);
+      expect(await redis.incrby(key, -2)).toBe(3);
+      expect(toNumber(await redis.get(key))).toBe(3);
+      expect(await redis.ttl(key)).toBeGreaterThan(0);
+      expect(await redis.incrby(`probe:${randomUUID()}`, -1)).toBe(-1);
+    });
+  });
+}
+
+/** Upstash returns numbers, in-memory returns strings. */
+function toNumber(value: unknown): number {
+  return typeof value === 'number' ? value : Number(value ?? 0);
 }

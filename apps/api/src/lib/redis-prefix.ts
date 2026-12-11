@@ -18,6 +18,7 @@ export function withKeyPrefix(inner: RedisLike, prefix: string): RedisLike {
     get: (key) => inner.get(k(key)),
     set: (key, value, opts) => inner.set(k(key), value, opts),
     incr: (key) => inner.incr(k(key)),
+    incrby: (key, increment) => inner.incrby(k(key), increment),
     expire: (key, seconds) => inner.expire(k(key), seconds),
     ttl: (key) => inner.ttl(k(key)),
     del: (key) => inner.del(k(key)),

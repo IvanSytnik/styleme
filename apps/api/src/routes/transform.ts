@@ -39,6 +39,12 @@
  * ADR-010 seam 1: every generation row records its catalog `domain`. These
  * routes serve the hairstyle catalog only; a second domain passes its own
  * value through RunTransformArgs.domain.
+ * M1-05 (ADR-020): a credit and a slot of the client network's daily cap are
+ * reserved atomically BEFORE the paid call, instead of a racy balance read
+ * before it and a charge after it (9 of 10 parallel generations went
+ * unbilled). The credit is refunded whenever the user gets no result; the
+ * network slot only when the upstream call never succeeded, because the
+ * cap counts spend. Redis failing here answers 503 (fail closed).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -68,7 +74,8 @@ import { recordEvent } from '../db/events';
 import { insertGeneration } from '../db/generations';
 import { env, isReplicateMock } from '../env';
 import { prepareImage } from '../lib/image-input';
-import { consumeOne, getBalance } from '../lib/quota';
+import { ipBucket, releaseIpSlot, reserveIpSlot, type IpSlot } from '../lib/ip-cap';
+import { refundCredit, reserveCredit, type CreditReservation } from '../lib/quota';
 import { persistResult, signResultPaths } from '../lib/result-storage';
 import { runReplicateMock } from '../lib/replicate-mock';
 import {
@@ -80,7 +87,7 @@ import {
 } from '../lib/replicate-retry';
 import { logger } from '../logger';
 import { requireAuth } from '../middleware/auth';
-import { HttpError, UnsupportedMimeError } from '../middleware/error-handler';
+import { HttpError, UnsupportedMimeError, failClosed } from '../middleware/error-handler';
 import { transformRateLimit } from '../middleware/rate-limit';
 import { validate } from '../middleware/validate';
 
@@ -108,6 +115,15 @@ const upload = multer({
     }
   },
 });
+
+/** The client address for the network cap, and the proxy hop count to check it by. */
+function clientAddress(req: Request): { ip: string; forwardedHops: number } {
+  const forwarded = req.header('x-forwarded-for');
+  return {
+    ip: req.ip ?? 'unknown',
+    forwardedHops: forwarded ? forwarded.split(',').length : 0,
+  };
+}
 
 const toDataUrl = (buffer: Buffer): string =>
   `data:image/jpeg;base64,${buffer.toString('base64')}`;
@@ -178,6 +194,10 @@ async function runReplicateAttempts(
 
 interface RunTransformArgs {
   userId: string;
+  /** req.ip: the per-network daily cap's key (ADR-020). */
+  ip: string;
+  /** Entries in X-Forwarded-For, logged to verify TRUST_PROXY_HOPS (SEC-08). */
+  forwardedHops: number;
   imageBuffer: Buffer;
   refBuffer?: Buffer;
   prompt: string;
@@ -193,8 +213,9 @@ interface RunTransformArgs {
 
 /**
  * M1-11 (ADR-019): the funnel's generation events are recorded here, not by
- * the client — quota_hit, then generate_start / generate_ok / generate_fail
- * (with the error code). Fire-and-forget: recordEvent never rejects.
+ * the client — quota_hit (scope user or ip), then generate_start /
+ * generate_ok / generate_fail (with the error code). Fire-and-forget:
+ * recordEvent never rejects.
  */
 async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
   const start = Date.now();
@@ -202,30 +223,71 @@ async function runTransform(args: RunTransformArgs): Promise<TransformResult> {
     void recordEvent({ name, userId: args.userId, props: { mode: args.mode, ...props } });
   };
 
-  // 1. Pre-flight quota check
-  const balanceBefore = await getBalance(args.userId);
-  if (balanceBefore.freeRemaining === 0 && balanceBefore.rewarded === 0) {
-    event('quota_hit');
+  // 1. Reserve a credit, then a slot of the network's daily cap.
+  const credit = await failClosed(() => reserveCredit(args.userId));
+  if (!credit.ok) {
+    event('quota_hit', { scope: 'user' });
     throw new HttpError(403, ERROR_CODES.QUOTA_EXCEEDED, 'No credits remaining', {
-      balance: balanceBefore,
+      balance: credit.balance,
     });
+  }
+  let ipSlot: IpSlot;
+  try {
+    const slot = await failClosed(() => reserveIpSlot(args.ip));
+    if (!slot.ok) {
+      event('quota_hit', { scope: 'ip' });
+      throw new HttpError(
+        429,
+        ERROR_CODES.DAILY_LIMIT_REACHED,
+        'Daily generation limit reached for this network',
+        { retryAfterSeconds: slot.resetInSeconds },
+      );
+    }
+    ipSlot = slot.slot;
+    logger.info(
+      { userId: args.userId, ipBucket: ipBucket(args.ip), used: slot.used, forwardedHops: args.forwardedHops },
+      '[caps] ip slot',
+    );
+  } catch (err) {
+    await settle({ credit: credit.reservation, ipSlot: null });
+    throw err;
   }
 
   event('generate_start');
+  const progress = { upstreamDone: false };
   try {
-    const result = await generate(args, start);
+    const result = await generate(args, start, credit.balance, progress);
     event('generate_ok', { ms: result.processingTime, stored: result.stored });
     return result.response;
   } catch (err) {
     event('generate_fail', { code: err instanceof HttpError ? err.code : ERROR_CODES.INTERNAL_ERROR });
+    await settle({ credit: credit.reservation, ipSlot: progress.upstreamDone ? null : ipSlot });
     throw err;
   }
 }
 
-/** Steps 2–6 of a transform, after the quota check. */
+/**
+ * Hand back what a failed transform reserved. Best effort: a failed refund
+ * is logged, and the request's own error is what the client sees.
+ */
+async function settle({ credit, ipSlot }: { credit: CreditReservation; ipSlot: IpSlot | null }): Promise<void> {
+  const results = await Promise.allSettled([
+    refundCredit(credit),
+    ipSlot ? releaseIpSlot(ipSlot) : Promise.resolve(),
+  ]);
+  for (const r of results) {
+    if (r.status === 'rejected') {
+      logger.warn({ err: r.reason, source: credit.source }, '[transform] refund failed');
+    }
+  }
+}
+
+/** Steps 2–5 of a transform, after the reservations. */
 async function generate(
   args: RunTransformArgs,
   start: number,
+  balance: TransformResult['balance'],
+  progress: { upstreamDone: boolean },
 ): Promise<{ response: TransformResult; processingTime: number; stored: boolean }> {
   // 2. Validate the bytes and re-encode (400 INVALID_IMAGE on bad input)
   const mainDataUrl = toDataUrl(await prepareImage(args.imageBuffer));
@@ -239,6 +301,8 @@ async function generate(
   let resultUrl: string;
   try {
     const output = await runReplicateWithRetry(input, args.userId);
+    // Paid from here on: a later failure refunds the credit, not the network slot.
+    progress.upstreamDone = true;
     resultUrl = extractResultUrl(output);
   } catch (err) {
     if (err instanceof HttpError) throw err;
@@ -252,13 +316,7 @@ async function generate(
     );
   }
 
-  // 4. Consume credit
-  const consume = await consumeOne(args.userId);
-  if (!consume.ok) {
-    logger.warn({ userId: args.userId }, '[transform] consume race after upstream success');
-  }
-
-  // 5. Copy the result into private Storage (best effort, bounded) — the
+  // 4. Copy the result into private Storage (best effort, bounded) — the
   //    upstream URL dies in ~1 h. On failure the user still gets the image.
   const generationId = randomUUID();
   const resultPath = await persistResult({
@@ -267,7 +325,7 @@ async function generate(
     sourceUrl: resultUrl,
   });
 
-  // 6. Record to DB (best-effort)
+  // 5. Record to DB (best-effort)
   await insertGeneration({
     id: generationId,
     userId: args.userId,
@@ -281,7 +339,6 @@ async function generate(
     costCents: COST_CENTS_PER_GENERATION,
   });
 
-  const balance = consume.ok ? consume.balance : await getBalance(args.userId);
   const signed = resultPath ? await signResultPaths([resultPath]) : undefined;
 
   const processingTime = Date.now() - start;
@@ -329,6 +386,7 @@ transformRouter.post(
       const styleName = HAIRSTYLE_CANONICAL_NAME_EN.get(styleId) ?? `Style #${styleId}`;
       const result = await runTransform({
         userId: req.user!.id,
+        ...clientAddress(req),
         imageBuffer: req.file.buffer,
         prompt,
         domain: TRANSFORM_DOMAIN,
@@ -363,6 +421,7 @@ transformRouter.post(
       const prompt = `Change the hairstyle to ${hairstyle}. Keep the face exactly the same, only change the hair. Make it look natural and photorealistic.`;
       const result = await runTransform({
         userId: req.user!.id,
+        ...clientAddress(req),
         imageBuffer: req.file.buffer,
         prompt,
         domain: TRANSFORM_DOMAIN,
@@ -402,6 +461,7 @@ transformRouter.post(
         'Copy the exact hairstyle from the second image and apply it to the person in the first image. Keep the face of the first person exactly the same, only change their hair to match the hairstyle, color, and style in the second image. Make it look natural and photorealistic.';
       const result = await runTransform({
         userId: req.user!.id,
+        ...clientAddress(req),
         imageBuffer: main.buffer,
         refBuffer: reference.buffer,
         prompt,

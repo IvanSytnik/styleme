@@ -74,6 +74,25 @@ const envSchema = z.object({
   SENTRY_DSN: optionalEnv(z.string().url()),
   SENTRY_ENVIRONMENT: optionalEnv(z.string()),
 
+  /**
+   * M1-05 (ADR-020). Proxies in front of the api whose X-Forwarded-For
+   * entries Express may trust when it derives req.ip. Too low and every
+   * user shares the proxy's address (one per-IP bucket for everybody); too
+   * high and a client can forge its own address. Verify against the logs
+   * ("[caps] ip slot") after every hosting change (SEC-08).
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+
+  /** Overrides RATE_LIMITS.TRANSFORM_PER_IP_PER_DAY, e.g. 1 to prove the cap on prod. */
+  TRANSFORM_PER_IP_PER_DAY: optionalEnv(z.coerce.number().int().positive()),
+
+  /**
+   * Rewarded-ad endpoints (ad-session, grant-reward). Unset means on outside
+   * production and OFF in production: while the web app shows no ads, a
+   * script must not farm credits through them (SEC-02).
+   */
+  ADS_ENABLED: optionalEnv(z.enum(['0', '1', 'false', 'true'])),
+
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
@@ -85,6 +104,8 @@ export interface LoadedEnv {
   hasSupabase: boolean;
   hasUpstash: boolean;
   isReplicateMock: boolean;
+  /** Whether the rewarded-ad endpoints answer (ADS_ENABLED). */
+  adsEnabled: boolean;
   /** Prepended to every Redis key: none in production, `dev:` elsewhere. */
   redisKeyPrefix: string;
 }
@@ -162,6 +183,8 @@ export function parseEnv(raw: NodeJS.ProcessEnv, options: ParseEnvOptions = {}):
     hasSupabase: Boolean(env.SUPABASE_URL),
     hasUpstash: Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
     isReplicateMock: !isProd && (env.REPLICATE_MOCK === undefined || mockRequested),
+    adsEnabled:
+      env.ADS_ENABLED === undefined ? !isProd : env.ADS_ENABLED === '1' || env.ADS_ENABLED === 'true',
     redisKeyPrefix: isProd ? '' : 'dev:',
   };
 }

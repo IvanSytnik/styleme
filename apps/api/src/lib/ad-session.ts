@@ -21,6 +21,14 @@
  * Redis keys:
  *   ad:nonce:{nonce}          → "{userId}|{issuedAtMs}", TTL SESSION_TTL_SECONDS
  *   ad:daily:{userId}:{date}  → view counter, expires at next UTC midnight
+ *   ad:issued:{userId}:{date} → sessions started, expires at next UTC midnight
+ *
+ * M1-05 (ADR-020, SEC-01): the daily cap was check-then-INCR, and 30 of 30
+ * parallel claims passed a cap of 10. A claim now takes its view with INCR
+ * and decides on the value INCR returns; an over-shoot or a lost burn gives
+ * it back. Sessions started per day are capped too (MAX_SESSIONS_PER_DAY),
+ * and a successful claim carries `undo`, so a reward that could not be
+ * granted after the burn is not lost: the nonce comes back for a retry.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * STORAGE FORMAT NOTE (hotfix): we store a FLAT delimited string, not JSON.
@@ -61,6 +69,16 @@ function secondsUntilMidnightUTC(): number {
 
 const nonceKey = (nonce: string): string => `ad:nonce:${nonce}`;
 const dailyKey = (userId: string): string => `ad:daily:${userId}:${todayUTC()}`;
+const issuedKey = (userId: string): string => `ad:issued:${userId}:${todayUTC()}`;
+
+/** INCR a per-day counter; the first increment sets its midnight expiry. */
+async function incrDaily(redis: RedisLike, key: string): Promise<number> {
+  const next = await redis.incr(key);
+  if (next === 1) {
+    await redis.expire(key, secondsUntilMidnightUTC());
+  }
+  return next;
+}
 
 /** Coerce a Redis value (string | number | null | object) to an integer. */
 function toInt(value: unknown): number {
@@ -109,7 +127,12 @@ export interface IssueSessionCapReached {
 export type IssueResult = IssueSessionResult | IssueSessionCapReached;
 
 export type ClaimResult =
-  | { ok: true }
+  /**
+   * `undo` gives the view and the nonce back (with the nonce's remaining
+   * lifetime). Call it if the reward cannot be granted, so the client can
+   * claim again instead of losing a watched ad.
+   */
+  | { ok: true; undo: () => Promise<void> }
   | { ok: false; reason: 'invalid' | 'too-early' | 'cap' };
 
 export interface AdSessionService {
@@ -128,6 +151,11 @@ export function createAdSessionService(
   async function issueAdSession(userId: string): Promise<IssueResult> {
     const used = toInt(await redis.get(dailyKey(userId)));
     if (used >= AD_REWARDS.MAX_VIEWS_PER_DAY) {
+      return { ok: false, reason: 'cap' };
+    }
+    // Bounds how many live nonces a script can collect for a parallel claim.
+    const issued = await incrDaily(redis, issuedKey(userId));
+    if (issued > AD_REWARDS.MAX_SESSIONS_PER_DAY) {
       return { ok: false, reason: 'cap' };
     }
 
@@ -164,9 +192,12 @@ export function createAdSessionService(
       return { ok: false, reason: 'too-early' };
     }
 
-    // Daily cap re-check at claim time.
-    const used = toInt(await redis.get(dailyKey(userId)));
-    if (used >= AD_REWARDS.MAX_VIEWS_PER_DAY) {
+    // Take a view atomically: decided on INCR's own return value. The key
+    // is captured once, so every give-back hits the same day's counter.
+    const daily = dailyKey(userId);
+    const views = await incrDaily(redis, daily);
+    if (views > AD_REWARDS.MAX_VIEWS_PER_DAY) {
+      await redis.incrby(daily, -1);
       return { ok: false, reason: 'cap' };
     }
 
@@ -174,16 +205,19 @@ export function createAdSessionService(
     // concurrent claimant sees 1; replays/double-clicks/races see 0.
     const burned = await redis.del(nonceKey(nonce));
     if (burned !== 1) {
+      await redis.incrby(daily, -1);
       return { ok: false, reason: 'invalid' };
     }
 
-    // Count the view. First increment of the day sets the midnight expiry.
-    const next = await redis.incr(dailyKey(userId));
-    if (next === 1) {
-      await redis.expire(dailyKey(userId), secondsUntilMidnightUTC());
-    }
-
-    return { ok: true };
+    const expiresAtMs = payload.issuedAtMs + AD_REWARDS.SESSION_TTL_SECONDS * 1000;
+    const undo = async (): Promise<void> => {
+      await redis.incrby(daily, -1);
+      const ttl = Math.ceil((expiresAtMs - now()) / 1000);
+      if (ttl > 0) {
+        await redis.set(nonceKey(nonce), encodePayload(payload.userId, payload.issuedAtMs), { ex: ttl });
+      }
+    };
+    return { ok: true, undo };
   }
 
   return { issueAdSession, claimAdSession };

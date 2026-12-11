@@ -13,6 +13,7 @@ const recorder = (): RedisLike & { keys: string[] } => {
     get: vi.fn(async (key: string) => (touch(key), null)),
     set: vi.fn(async (key: string) => (touch(key), 'OK')),
     incr: vi.fn(async (key: string) => (touch(key), 1)),
+    incrby: vi.fn(async (key: string) => (touch(key), 1)),
     expire: vi.fn(async (key: string) => (touch(key), 1)),
     ttl: vi.fn(async (key: string) => (touch(key), 60)),
     del: vi.fn(async (key: string) => (touch(key), 1)),
@@ -30,8 +31,10 @@ describe('withKeyPrefix', () => {
     await redis.expire('d', 5);
     await redis.ttl('e');
     await redis.del('f');
+    await redis.incrby('g', -1);
 
-    expect(inner.keys).toEqual(['dev:a', 'dev:b', 'dev:c', 'dev:d', 'dev:e', 'dev:f']);
+    expect(inner.keys).toEqual(['dev:a', 'dev:b', 'dev:c', 'dev:d', 'dev:e', 'dev:f', 'dev:g']);
+    expect(inner.incrby).toHaveBeenCalledWith('dev:g', -1);
     expect(inner.set).toHaveBeenCalledWith('dev:b', 'v', { ex: 5 });
   });
 

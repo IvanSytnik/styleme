@@ -46,6 +46,28 @@ export class HttpError extends Error {
 }
 
 /**
+ * Runs an operation on a dependency the request must not proceed without
+ * (Redis: quota, caps, ad sessions) and turns its failure into 503
+ * SERVICE_UNAVAILABLE, with the failure as cause (M1-05). HttpErrors pass
+ * through untouched. Before this, billing answered a Redis outage with a
+ * bare 500.
+ */
+export async function failClosed<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op();
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(
+      503,
+      ERROR_CODES.SERVICE_UNAVAILABLE,
+      'Service temporarily unavailable. Please try again shortly.',
+      undefined,
+      err,
+    );
+  }
+}
+
+/**
  * Thrown by the multer fileFilter when an upload's MIME type is not in the
  * allowlist. A dedicated class lets the error handler discriminate by type
  * (instanceof) rather than by matching a magic string in `message`
@@ -145,6 +167,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     }
     if (err.status === 503) {
       res.setHeader('Retry-After', String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
+    }
+    const retryAfter = err.details?.retryAfterSeconds;
+    if (err.status === 429 && typeof retryAfter === 'number' && retryAfter > 0) {
+      res.setHeader('Retry-After', String(Math.ceil(retryAfter)));
     }
     const apiError: ApiError = {
       code: err.code,

@@ -123,3 +123,37 @@ describe('other policy', () => {
     expect(() => parseEnv({ NODE_ENV: 'development' }, options)).toThrow(/REPLICATE_API_TOKEN/);
   });
 });
+
+describe('caps and ads (M1-05, ADR-020)', () => {
+  it.each([
+    ['production, unset', fullProd, false],
+    ['production, ADS_ENABLED=1', { ...fullProd, ADS_ENABLED: '1' }, true],
+    ['development, unset', { ...base, NODE_ENV: 'development' }, true],
+    ['development, ADS_ENABLED=0', { ...base, NODE_ENV: 'development', ADS_ENABLED: '0' }, false],
+    ['test, empty', { ...base, NODE_ENV: 'test', ADS_ENABLED: '' }, true],
+  ])('ad endpoints: %s → %s', (_label, raw, enabled) => {
+    expect(parseEnv(raw, options).adsEnabled).toBe(enabled);
+  });
+
+  it('trusts one proxy hop and the shared per-network cap by default', () => {
+    const { env } = parseEnv({ ...base, NODE_ENV: 'test' }, options);
+    expect(env.TRUST_PROXY_HOPS).toBe(1);
+    expect(env.TRANSFORM_PER_IP_PER_DAY).toBeUndefined();
+  });
+
+  it('reads both from the environment', () => {
+    const { env } = parseEnv(
+      { ...base, NODE_ENV: 'test', TRUST_PROXY_HOPS: '2', TRANSFORM_PER_IP_PER_DAY: '1' },
+      options,
+    );
+    expect(env.TRUST_PROXY_HOPS).toBe(2);
+    expect(env.TRANSFORM_PER_IP_PER_DAY).toBe(1);
+  });
+
+  it.each([{ TRUST_PROXY_HOPS: '-1' }, { TRUST_PROXY_HOPS: '9' }, { TRANSFORM_PER_IP_PER_DAY: '0' }])(
+    'rejects %o',
+    (bad) => {
+      expect(() => parseEnv({ ...base, NODE_ENV: 'test', ...bad }, options)).toThrow(/Invalid environment/);
+    },
+  );
+});

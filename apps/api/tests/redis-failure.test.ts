@@ -24,6 +24,7 @@ const stubs = vi.hoisted(() => ({
     get: vi.fn(),
     set: vi.fn(),
     incr: vi.fn(),
+    incrby: vi.fn(),
     expire: vi.fn(),
     ttl: vi.fn(),
     del: vi.fn(),
@@ -74,6 +75,7 @@ const redisDown = (): void => {
   stubs.redis.get.mockRejectedValue(failure);
   stubs.redis.set.mockRejectedValue(failure);
   stubs.redis.incr.mockRejectedValue(failure);
+  stubs.redis.incrby.mockRejectedValue(failure);
   stubs.redis.expire.mockRejectedValue(failure);
   stubs.redis.ttl.mockRejectedValue(failure);
   stubs.redis.del.mockRejectedValue(failure);
@@ -140,11 +142,12 @@ describe('Redis down: read routes fail open', () => {
     expect(stubs.listGenerations).toHaveBeenCalledOnce();
   });
 
-  it('returns an enveloped 500 from a read that needs Redis itself', async () => {
+  it('returns an enveloped 503 from a read that needs Redis itself (M1-05)', async () => {
     const res = await call('GET', '/api/billing/balance');
 
-    expect(res.status).toBe(500);
-    expect(await res.json()).toMatchObject({ success: false, error: { code: 'INTERNAL_ERROR' } });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe(String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
+    expect(await res.json()).toMatchObject({ success: false, error: { code: 'SERVICE_UNAVAILABLE' } });
   });
 });
 

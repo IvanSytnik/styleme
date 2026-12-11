@@ -49,6 +49,9 @@ reuseExistingServer: false,
         SUPABASE_URL: process.env.SUPABASE_URL ?? '',
         SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? '',
         // No Upstash vars → in-memory Redis (fresh state per run).
+        // Every spec runs from 127.0.0.1, one network for the per-network
+        // daily cap (ADR-020): lift it so the suite's own transforms never hit it.
+        TRANSFORM_PER_IP_PER_DAY: '1000',
         LOG_LEVEL: 'warn',
         FRONTEND_URL: `http://localhost:${WEB_PORT}`,
         PORT: String(API_PORT),
