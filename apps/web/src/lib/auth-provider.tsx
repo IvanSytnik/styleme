@@ -17,7 +17,7 @@
 
 'use client';
 
-import type { Session, User } from '@supabase/supabase-js';
+import type { Session, User } from '@supabase/auth-js';
 import {
   createContext,
   useCallback,
@@ -29,7 +29,7 @@ import {
 } from 'react';
 
 import { hasSupabase } from './env';
-import { getSupabaseClient } from './supabase';
+import { getAuthClient } from './supabase';
 
 interface AuthContextValue {
   user: User | null;
@@ -58,19 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
+    const auth = getAuthClient();
+    if (!auth) return;
 
     let cancelled = false;
 
     void (async () => {
       let next: Session | null = null;
       try {
-        const { data } = await supabase.auth.getSession();
+        const { data } = await auth.getSession();
         next = data.session;
         if (!next) {
           // No session: sign in anonymously.
-          const { data: anonData, error } = await supabase.auth.signInAnonymously();
+          const { data: anonData, error } = await auth.signInAnonymously();
           if (error) console.error('[auth] anonymous sign-in failed', error);
           next = anonData?.session ?? null;
         }
@@ -83,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       setIsReady(true);
     })();
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: sub } = auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
     });
 
