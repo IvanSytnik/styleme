@@ -257,6 +257,11 @@
       "title": "Tageslimit für Werbung erreicht",
       "body": "Sie haben heute die maximale Anzahl an Werbungen angesehen. Kommen Sie morgen für mehr wieder!"
     },
+    "DAILY_LIMIT_REACHED": {
+      "title": "Tageslimit erreicht",
+      "body": "Die kostenlosen Generierungen für Ihr Netzwerk sind für heute aufgebraucht. So bleibt StyleMe für alle kostenlos.",
+      "resetsIn": "Sie können {when} wieder generieren."
+    },
     "INVALID_STYLE_ID": {
       "title": "Stil nicht verfügbar",
       "body": "Diese Frisur ist nicht verfügbar. Bitte wählen Sie eine andere."

@@ -59,6 +59,8 @@ const BEHAVIOR: Record<ErrorCode | ClientErrorCode, ErrorBehavior> = {
   NOT_IMPLEMENTED: { retryable: false, needsCredits: false },
   AD_SESSION_INVALID: { retryable: true, needsCredits: false },
   AD_CAP_REACHED: { retryable: false, needsCredits: false },
+  // Per-network cap (ADR-020): an ad credit would not help, retrying won't either.
+  DAILY_LIMIT_REACHED: { retryable: false, needsCredits: false },
   [CLIENT_ERROR_CODES.NETWORK_ERROR]: { retryable: true, needsCredits: false },
   [CLIENT_ERROR_CODES.AUTH_FAILED]: { retryable: true, needsCredits: false },
 };
@@ -87,10 +89,30 @@ export function describeError(err: unknown, t: ErrorTranslator): DisplayableErro
   };
 }
 
-/** Seconds until free credits reset, from a QUOTA_EXCEEDED error's details. */
-export function quotaResetSeconds(err: unknown): number | null {
-  if (!(err instanceof ApiClientError) || err.code !== 'QUOTA_EXCEEDED') return null;
-  const balance = err.details?.balance as { freeResetInSeconds?: unknown } | undefined;
-  const seconds = balance?.freeResetInSeconds;
-  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+/** A daily limit the user hit, and when it lifts. */
+export interface LimitReset {
+  /** Picks the `errors.<code>.resetsIn` string. */
+  code: 'QUOTA_EXCEEDED' | 'DAILY_LIMIT_REACHED';
+  seconds: number;
+}
+
+const positiveSeconds = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+
+/**
+ * When a daily limit lifts: free credits (QUOTA_EXCEEDED carries the
+ * balance) or the network's cap (DAILY_LIMIT_REACHED, M1-05).
+ */
+export function limitReset(err: unknown): LimitReset | null {
+  if (!(err instanceof ApiClientError)) return null;
+  if (err.code === 'QUOTA_EXCEEDED') {
+    const balance = err.details?.balance as { freeResetInSeconds?: unknown } | undefined;
+    const seconds = positiveSeconds(balance?.freeResetInSeconds);
+    return seconds === null ? null : { code: err.code, seconds };
+  }
+  if (err.code === 'DAILY_LIMIT_REACHED') {
+    const seconds = positiveSeconds(err.details?.retryAfterSeconds);
+    return seconds === null ? null : { code: err.code, seconds };
+  }
+  return null;
 }

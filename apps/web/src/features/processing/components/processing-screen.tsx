@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 
 import { api, ApiClientError, CLIENT_ERROR_CODES } from '@/lib/api-client';
 import { useAppStore } from '@/lib/app-store';
-import { describeError, quotaResetSeconds } from '@/lib/error-messages';
+import { describeError, limitReset, type LimitReset } from '@/lib/error-messages';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
 import { useAuth } from '@/lib/auth-provider';
 
@@ -68,6 +68,8 @@ const AUTH_FAILED_ERROR = new ApiClientError({
 });
 
 interface QuotaReset {
+  /** Which limit: picks `errors.<code>.resetsIn`. */
+  code: LimitReset['code'];
   at: number;
   now: number;
 }
@@ -129,9 +131,9 @@ export function ProcessingScreen(): React.ReactElement {
       if (error instanceof ApiClientError && error.code === 'QUOTA_EXCEEDED' && error.details?.balance) {
         queryClient.setQueryData(['balance'], error.details.balance);
       }
-      const resetIn = quotaResetSeconds(error);
+      const reset = limitReset(error);
       const now = Date.now();
-      setQuotaReset(resetIn === null ? null : { at: now + resetIn * 1000, now });
+      setQuotaReset(reset === null ? null : { code: reset.code, at: now + reset.seconds * 1000, now });
       setRenderError(error);
     },
   });
@@ -171,7 +173,7 @@ export function ProcessingScreen(): React.ReactElement {
           <p className={styles.errorBody}>{err.body}</p>
           {quotaReset && renderError !== null && (
             <p className={styles.errorBody}>
-              {tErrors('QUOTA_EXCEEDED.resetsIn', {
+              {tErrors(`${quotaReset.code}.resetsIn`, {
                 when: format.relativeTime(quotaReset.at, quotaReset.now),
               })}
             </p>

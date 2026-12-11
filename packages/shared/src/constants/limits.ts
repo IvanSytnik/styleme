@@ -94,10 +94,23 @@ export const AD_REWARDS = {
   MIN_WATCH_SECONDS: 15,
   /** Nonce lifetime — claim after this is rejected. */
   SESSION_TTL_SECONDS: 300,
+  /**
+   * Max ad sessions (nonces) a user may start per UTC day (M1-05). Bounds
+   * how many nonces a script can hold at once; claims are capped
+   * separately, and atomically, by MAX_VIEWS_PER_DAY.
+   */
+  MAX_SESSIONS_PER_DAY: 20,
 } as const;
 
 export const RATE_LIMITS = {
   TRANSFORM_PER_USER_PER_HOUR: 10,
+  /**
+   * Generations per client network per UTC day, all users together (M1-05,
+   * ADR-020). Anonymous identities are free to mint, so the per-user quota
+   * alone does not bound spend; this does. IPv6 counts per /64. The api can
+   * override it with TRANSFORM_PER_IP_PER_DAY (e.g. 1 to prove it on prod).
+   */
+  TRANSFORM_PER_IP_PER_DAY: 30,
   API_PER_IP_PER_MINUTE: 60,
   AUTH_PER_IP_PER_HOUR: 20,
 } as const;
@@ -139,6 +152,8 @@ export const ERROR_CODES = {
   AD_SESSION_INVALID: 'AD_SESSION_INVALID',
   /** Day 6: user hit MAX_VIEWS_PER_DAY. */
   AD_CAP_REACHED: 'AD_CAP_REACHED',
+  /** M1-05: the client's network used up today's generations (TRANSFORM_PER_IP_PER_DAY). */
+  DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

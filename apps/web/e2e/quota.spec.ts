@@ -28,3 +28,32 @@ test('fourth generation is blocked with QUOTA_EXCEEDED', async ({ page }) => {
   // Error surfaces as a sonner toast built from errors.QUOTA_EXCEEDED.
   await expect(page.getByText('No credits left')).toBeVisible({ timeout: 30_000 });
 });
+
+/**
+ * M1-05 (ADR-020): the per-network daily cap. Simulated with a routed 429 —
+ * reaching the real cap would take TRANSFORM_PER_IP_PER_DAY generations.
+ */
+test('network daily limit shows its own message and reset time, without retry', async ({ page }) => {
+  await page.route('**/api/transform', (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: 'application/json',
+      headers: { 'retry-after': '7200' },
+      body: JSON.stringify({
+        success: false,
+        error: {
+          code: 'DAILY_LIMIT_REACHED',
+          message: 'Daily generation limit reached for this network',
+          details: { retryAfterSeconds: 7200 },
+        },
+      }),
+    }),
+  );
+  await page.goto('/');
+  await uploadFixturePhoto(page);
+  await generateFirstPreset(page);
+
+  await expect(page.getByRole('heading', { name: 'Daily limit reached' })).toBeVisible();
+  await expect(page.getByText('You can generate again in 2 hours.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
+});
