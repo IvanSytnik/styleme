@@ -180,7 +180,13 @@
     "photoAlt": "Ihr Foto",
     "title": "Ihr neuer Look entsteht",
     "hint": "Das dauert meist weniger als eine Minute…",
-    "hintSlow": "Wir arbeiten noch daran. Nach einer Pause kann der erste Look bis zu 2 Minuten dauern."
+    "hintSlow": "Wir arbeiten noch daran. Nach einer Pause kann der erste Look bis zu 2 Minuten dauern.",
+    "resumeHint": "Wir machen dort weiter, wo Sie aufgehört haben…",
+    "lostTitle": "Diese Generierung wurde nicht gefunden",
+    "lostBody": "Sie hat uns vielleicht nicht erreicht, oder sie liegt zu lange zurück. Alle fertigen Ergebnisse finden Sie in Ihrem Verlauf.",
+    "openHistory": "Verlauf öffnen",
+    "readyToast": "Ihr neuer Look ist fertig",
+    "viewResult": "Ansehen"
   },
   "result": {
     "shareTitle": "Mein neuer Look mit StyleMe",
@@ -201,7 +207,9 @@
     "imageUnavailable": "Das Bild konnte nicht geladen werden",
     "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
     "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut.",
-    "feedback": "Feedback senden"
+    "feedback": "Feedback senden",
+    "loadFailed": "Dieses Ergebnis konnte nicht geladen werden.",
+    "tryAgain": "Erneut versuchen"
   },
   "errors": {
     "generic": {

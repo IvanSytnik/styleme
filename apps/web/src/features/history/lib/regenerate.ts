@@ -5,7 +5,9 @@ import { toast } from 'sonner';
 
 import { HAIRSTYLES_UI_BY_ID, type Generation } from '@styleme/shared';
 
+import { useRouter } from '@/i18n/navigation';
 import { useAppStore } from '@/lib/app-store';
+import { ROUTES } from '@/lib/routes';
 
 /**
  * Regenerate helper (Day 5, ADR-008).
@@ -28,7 +30,7 @@ import { useAppStore } from '@/lib/app-store';
  * dropzone — user re-uploads both photos. Toast makes this explicit.
  */
 export function useRegenerate(): (g: Generation) => void {
-  const setScreen = useAppStore((s) => s.setScreen);
+  const router = useRouter();
   const setMode = useAppStore((s) => s.setMode);
   const setSelectedStyleId = useAppStore((s) => s.setSelectedStyleId);
   const setCustomPrompt = useAppStore((s) => s.setCustomPrompt);
@@ -59,6 +61,6 @@ export function useRegenerate(): (g: Generation) => void {
         break;
     }
 
-    setScreen('upload');
+    router.push(ROUTES.upload);
   };
 }

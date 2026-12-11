@@ -6,8 +6,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { Generation } from '@styleme/shared';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
+import { useRouter } from '@/i18n/navigation';
 import { track } from '@/lib/analytics';
-import { useAppStore } from '@/lib/app-store';
+import { ROUTES } from '@/lib/routes';
 import {
   fetchResultBlob,
   resultFileName,
@@ -16,6 +17,7 @@ import {
   useCanShareFiles,
 } from '@/lib/result-image';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
+import { useGeneration } from '@/features/result/api/use-result';
 import { ResultImage } from '@/features/result/components/result-image';
 
 import { useDeleteGeneration } from '../api/use-delete-generation';
@@ -30,8 +32,8 @@ import styles from './history-detail-screen.module.css';
  *
  * Reads the target generation directly from the React Query cache —
  * infinite-query pages are already there when we come from the list.
- * If cache is cold (rare — e.g. deep link once URL routing lands),
- * we fall back to a "not found" state.
+ * M2-06: served at /history/:id. With a cold cache (reload, link) it loads
+ * the row from GET /api/generations/:id; "not found" only on a 404.
  *
  * Actions: Regenerate, Download, Share (Web Share API), Delete.
  *
@@ -45,16 +47,13 @@ import styles from './history-detail-screen.module.css';
  * lib/result-image.ts). An expired image disables Download and Share;
  * Regenerate and Delete still work.
  */
-export function HistoryDetailScreen(): React.ReactElement {
+export function HistoryDetailScreen({ id }: { id: string }): React.ReactElement {
   const t = useTranslations('history');
   const locale = useLocale();
-  const id = useAppStore((s) => s.detailGenerationId);
-  const setScreen = useAppStore((s) => s.setScreen);
-  const setDetailGenerationId = useAppStore((s) => s.setDetailGenerationId);
+  const router = useRouter();
   const qc = useQueryClient();
 
-  const generation = useMemo<Generation | null>(() => {
-    if (!id) return null;
+  const cached = useMemo<Generation | null>(() => {
     const data =
       qc.getQueryData<InfiniteData<GenerationListPage>>(['generations', 'infinite']);
     if (!data) return null;
@@ -64,6 +63,8 @@ export function HistoryDetailScreen(): React.ReactElement {
     }
     return null;
   }, [id, qc]);
+  const fetched = useGeneration(id, cached === null);
+  const generation = cached ?? fetched.data ?? null;
 
   const regenerate = useRegenerate();
   const del = useDeleteGeneration();
@@ -84,8 +85,7 @@ export function HistoryDetailScreen(): React.ReactElement {
   const displayName = resolvedName ?? t('customStyleFallback');
 
   function goBack(): void {
-    setDetailGenerationId(null);
-    setScreen('history');
+    router.push(ROUTES.history);
   }
 
   const resultUrl = generation?.resultUrl ?? null;
@@ -136,8 +136,13 @@ export function HistoryDetailScreen(): React.ReactElement {
       return;
     }
     del.mutate(generation.id, {
-      onSuccess: () => goBack(),
+      // Replace: Back must not return to a deleted result.
+      onSuccess: () => router.replace(ROUTES.history),
     });
+  }
+
+  if (!generation && fetched.isPending) {
+    return <section className={styles.screen} aria-busy="true" />;
   }
 
   if (!generation) {

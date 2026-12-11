@@ -12,6 +12,7 @@ import {
 } from '@styleme/shared';
 
 import { useAppStore } from '@/lib/app-store';
+import { useStartGeneration } from '@/features/processing/lib/use-start-generation';
 
 import styles from './custom-prompt-view.module.css';
 
@@ -32,8 +33,7 @@ import styles from './custom-prompt-view.module.css';
 export function CustomPromptView(): React.ReactElement {
   const t = useTranslations('catalog.customPrompt');
   const setCustomPrompt = useAppStore((s) => s.setCustomPrompt);
-  const setMode = useAppStore((s) => s.setMode);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const startGeneration = useStartGeneration();
 
   const {
     register,
@@ -63,8 +63,7 @@ export function CustomPromptView(): React.ReactElement {
     // trim to match server-side schema (which does .trim() before .min())
     const trimmed = data.hairstyle.trim();
     setCustomPrompt(trimmed);
-    setMode('custom');
-    setScreen('processing');
+    startGeneration({ mode: 'custom', styleId: null, customPrompt: trimmed });
   });
 
   // The schema's messages are English; show ours, keyed on the zod issue (UX-03).

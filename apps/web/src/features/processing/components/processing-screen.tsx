@@ -1,14 +1,23 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { api, ApiClientError, CLIENT_ERROR_CODES } from '@/lib/api-client';
+import { useRouter } from '@/i18n/navigation';
 import { useAppStore } from '@/lib/app-store';
-import { describeError, limitReset, type LimitReset } from '@/lib/error-messages';
-import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
 import { useAuth } from '@/lib/auth-provider';
+import { describeError, limitReset } from '@/lib/error-messages';
+import { ROUTES } from '@/lib/routes';
+import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
+
+import {
+  AUTH_FAILED_ERROR,
+  launchGeneration,
+  requeueGeneration,
+  resumeGeneration,
+  useGenerationRun,
+  watchGeneration,
+} from '../lib/generation-runner';
 
 import styles from './processing-screen.module.css';
 
@@ -58,147 +67,127 @@ import styles from './processing-screen.module.css';
  * sign-in. The hint promises under a minute, then admits a slow start
  * after SLOW_HINT_AFTER_MS (UX-08: cold starts measured at 42 s before
  * the model even runs). A quota error says when free credits reset.
+ *
+ * M2-06 (FEAT-08, UX-04): served at /generating/:id. The transform itself
+ * now lives in lib/generation-runner.ts, keyed by the id in the URL; this
+ * screen fires the queued run once the session is ready, shows its state,
+ * and replaces itself with /result/:id when it lands. That retires the
+ * useMutation + hasFiredRef guard above: the runner fires a run at most
+ * once whatever mounts, remounts or locale switches happen, and the api
+ * refuses a repeated request id. Opened with no run in memory (a reload),
+ * it resumes: polls the server for the outcome. "Try again" queues a new
+ * run (new id) with the same photo; a resumed run has no photo to retry.
  */
 const SLOW_HINT_AFTER_MS = 30_000;
 
-const AUTH_FAILED_ERROR = new ApiClientError({
-  code: CLIENT_ERROR_CODES.AUTH_FAILED,
-  message: 'No session',
-  status: 0,
-});
-
-interface QuotaReset {
-  /** Which limit: picks `errors.<code>.resetsIn`. */
-  code: LimitReset['code'];
-  at: number;
-  now: number;
-}
-
-export function ProcessingScreen(): React.ReactElement {
+export function ProcessingScreen({ id }: { id: string }): React.ReactElement {
   const t = useTranslations('processing');
   const tErrors = useTranslations('errors');
   const format = useFormatter();
-  const image = useAppStore((s) => s.image);
-  const mode = useAppStore((s) => s.mode);
-  const styleId = useAppStore((s) => s.selectedStyleId);
-  const customPrompt = useAppStore((s) => s.customPrompt);
-  const referenceImage = useAppStore((s) => s.referenceImage);
-  const setResult = useAppStore((s) => s.setResult);
-  const setScreen = useAppStore((s) => s.setScreen);
-  const queryClient = useQueryClient();
-
-  const styleName = useStyleDisplayName({ mode, styleId, customPrompt });
-  const [renderError, setRenderError] = useState<unknown>(null);
-  const [quotaReset, setQuotaReset] = useState<QuotaReset | null>(null);
-  const [slow, setSlow] = useState(false);
+  const router = useRouter();
+  const currentPhoto = useAppStore((s) => s.image);
+  const run = useGenerationRun(id);
   const { isReady, authFailed, retryAuth } = useAuth();
+  const [slow, setSlow] = useState(false);
 
-  const mutation = useMutation({
-    mutationFn: async () => {
-      if (!image) throw new Error('Missing image');
-      switch (mode) {
-        case 'preset': {
-          if (styleId === null) throw new Error('Missing style');
-          return api.transformByStyleId(image.blob, styleId);
-        }
-        case 'custom': {
-          if (!customPrompt) throw new Error('Missing prompt');
-          return api.transformCustom(image.blob, customPrompt);
-        }
-        case 'reference': {
-          if (!referenceImage) throw new Error('Missing reference image');
-          return api.transformWithReference(image.blob, referenceImage.blob);
-        }
-      }
-    },
-    onSuccess: (data) => {
-      queryClient.setQueryData(['balance'], data.balance);
-      // Day 5: history now has one more row; invalidate so next open refetches.
-      void queryClient.invalidateQueries({ queryKey: ['generations', 'infinite'] });
-      // Day 7: `data.style` is a server debug label — NOT stored for
-      // display. ResultScreen re-derives the display name itself via
-      // useStyleDisplayName from the same store fields we already have.
-      setResult(data.resultImage);
-    },
-    onError: (error) => {
-      // Symmetry with onSuccess: actively push error into local state so
-      // the component reliably re-renders into the errorBox branch. Relying
-      // on `mutation.isError` alone did not force a re-render once the
-      // request resolved (E2E confirmed: server returned 403 in 119ms but
-      // the screen stayed on "Creating your new look" forever). This is a
-      // real production bug for quota-exceeded and upstream-failure paths.
-      // A quota error carries the current balance: keep the header honest.
-      if (error instanceof ApiClientError && error.code === 'QUOTA_EXCEEDED' && error.details?.balance) {
-        queryClient.setQueryData(['balance'], error.details.balance);
-      }
-      const reset = limitReset(error);
-      const now = Date.now();
-      setQuotaReset(reset === null ? null : { code: reset.code, at: now + reset.seconds * 1000, now });
-      setRenderError(error);
-    },
+  const params = run?.params ?? null;
+  const styleName = useStyleDisplayName({
+    mode: params?.mode ?? null,
+    styleId: params?.styleId ?? null,
+    customPrompt: params?.customPrompt ?? null,
   });
+  // The run's photo, while it is still the one in memory (not revoked).
+  const photoUrl =
+    run?.inputs && currentPhoto?.previewUrl === run.inputs.photoUrl ? run.inputs.photoUrl : null;
+  const status = run?.status;
 
-  // Hotfix #7: guards against Strict Mode's double effect invocation on
-  // mount firing two real mutations. See file header for full analysis.
-  const hasFiredRef = useRef(false);
+  useEffect(() => watchGeneration(id), [id]);
 
+  // Fire (or resume) once a session exists: without a token the request
+  // goes out anonymous and 401s (LESSONS_LEARNED #20).
   useEffect(() => {
-    // Wait for the session: without a token the transform goes out
-    // anonymous and 401s. No session at all → the auth error below.
     if (!isReady || authFailed) return;
-    if (hasFiredRef.current) return;
-    hasFiredRef.current = true;
-    mutation.mutate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, authFailed]);
+    if (status === undefined) resumeGeneration(id);
+    else if (status === 'queued') launchGeneration(id);
+  }, [id, isReady, authFailed, status]);
 
-  const pending = renderError === null && !authFailed;
   useEffect(() => {
-    if (!pending) return;
+    // Replace: Back from the result goes to the catalog, not to a spinner.
+    if (status === 'done') router.replace(ROUTES.result(id));
+  }, [id, status, router]);
+
+  const pending = status === undefined || status === 'queued' || status === 'pending';
+  useEffect(() => {
+    if (!pending || authFailed) return;
     const timer = setTimeout(() => setSlow(true), SLOW_HINT_AFTER_MS);
     return () => {
       clearTimeout(timer);
       setSlow(false);
     };
-  }, [pending]);
+  }, [pending, authFailed]);
 
-  const shownError = renderError ?? (isReady && authFailed ? AUTH_FAILED_ERROR : null);
+  const back = (): void => router.push(currentPhoto ? ROUTES.style : ROUTES.upload);
 
-  if (shownError !== null) {
+  if (status === 'lost') {
+    return (
+      <div className={styles.screen}>
+        <div className={styles.errorBox}>
+          <h2 className={styles.errorTitle}>{t('lostTitle')}</h2>
+          <p className={styles.errorBody}>{t('lostBody')}</p>
+          <div className={styles.errorActions}>
+            <button type="button" className={styles.secondaryButton} onClick={back}>
+              {t('backButton')}
+            </button>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => router.push(ROUTES.history)}
+            >
+              {t('openHistory')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const runError = status === 'failed' ? run?.error : null;
+  const shownError = runError ?? (isReady && authFailed && pending ? AUTH_FAILED_ERROR : null);
+
+  if (shownError) {
     const err = describeError(shownError, tErrors);
+    const reset = runError ? limitReset(runError) : null;
+    const settledAt = run?.settledAt ?? 0;
+    // Only a run that still has its photo can be sent again.
+    const canRetry = err.retryable && (runError ? Boolean(run?.inputs) : true);
     return (
       <div className={styles.screen}>
         <div className={styles.errorBox}>
           <h2 className={styles.errorTitle}>{err.title}</h2>
           <p className={styles.errorBody}>{err.body}</p>
-          {quotaReset && renderError !== null && (
+          {reset && (
             <p className={styles.errorBody}>
-              {tErrors(`${quotaReset.code}.resetsIn`, {
-                when: format.relativeTime(quotaReset.at, quotaReset.now),
+              {tErrors(`${reset.code}.resetsIn`, {
+                when: format.relativeTime(settledAt + reset.seconds * 1000, settledAt),
               })}
             </p>
           )}
           <div className={styles.errorActions}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => setScreen('catalog')}
-            >
+            <button type="button" className={styles.secondaryButton} onClick={back}>
               {t('backButton')}
             </button>
-            {err.retryable && (
+            {canRetry && (
               <button
                 type="button"
                 className={styles.primaryButton}
                 onClick={() => {
-                  if (renderError === null) {
+                  if (!runError) {
                     // The auth error: start a session, then the effect fires.
                     retryAuth();
                     return;
                   }
-                  setRenderError(null);
-                  setQuotaReset(null);
-                  mutation.mutate();
+                  const next = requeueGeneration(id);
+                  if (next) router.replace(ROUTES.generating(next));
                 }}
               >
                 {t('tryAgainButton')}
@@ -213,7 +202,7 @@ export function ProcessingScreen(): React.ReactElement {
   return (
     <div className={styles.screen}>
       <div className={styles.preview}>
-        {image && <img src={image.previewUrl} alt={t('photoAlt')} />}
+        {photoUrl && <img src={photoUrl} alt={t('photoAlt')} />}
         <div className={styles.shimmer} aria-hidden="true" />
       </div>
       <h2 className={styles.title}>{t('title')}</h2>
@@ -222,7 +211,7 @@ export function ProcessingScreen(): React.ReactElement {
         <div className={styles.progressBar} aria-hidden="true" />
       </div>
       <p className={styles.hint} aria-live="polite">
-        {slow ? t('hintSlow') : t('hint')}
+        {slow ? t('hintSlow') : run?.resumed && !run.inputs ? t('resumeHint') : t('hint')}
       </p>
     </div>
   );

@@ -31,6 +31,13 @@
   gap: 12px;
 }
 
+/* M2-06: after a reload there is no "before"; the result alone, centred. */
+.single {
+  display: grid;
+  grid-template-columns: minmax(0, 360px);
+  justify-content: center;
+}
+
 .figure {
   position: relative;
   margin: 0;

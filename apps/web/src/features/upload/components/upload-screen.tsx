@@ -3,9 +3,11 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { useRouter } from '@/i18n/navigation';
 import { track } from '@/lib/analytics';
 import { ImageDecodeError, resizeImage } from '@/lib/image-resize';
 import { useAppStore } from '@/lib/app-store';
+import { ROUTES } from '@/lib/routes';
 import { isHeic, SOURCE_ACCEPT, validateSourceFile } from '@/lib/validate-source-file';
 
 import { CameraModal, canUseCamera } from './camera-modal';
@@ -33,7 +35,7 @@ type UploadSource = 'file' | 'drop' | 'camera' | 'native_camera';
 export function UploadScreen(): React.ReactElement {
   const t = useTranslations('upload');
   const setImage = useAppStore((s) => s.setImage);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const router = useRouter();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -67,7 +69,7 @@ export function UploadScreen(): React.ReactElement {
         width: resized.width,
         height: resized.height,
       });
-      setScreen('catalog');
+      router.push(ROUTES.style);
       track({ name: 'upload', source });
     } catch (err) {
       // resizeImage() throws English diagnostics (decode/encode failures);

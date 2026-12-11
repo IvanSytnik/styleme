@@ -12,6 +12,7 @@ import {
 
 import { useAppStore } from '@/lib/app-store';
 import { rovingKeyDown, rovingTabIndex } from '@/lib/roving-focus';
+import { useStartGeneration } from '@/features/processing/lib/use-start-generation';
 
 import styles from './gallery-view.module.css';
 
@@ -33,8 +34,7 @@ export function GalleryView(): React.ReactElement {
 
   const selectedStyleId = useAppStore((s) => s.selectedStyleId);
   const setSelectedStyleId = useAppStore((s) => s.setSelectedStyleId);
-  const setMode = useAppStore((s) => s.setMode);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const startGeneration = useStartGeneration();
 
   const [gender, setGender] = useState<Gender>('female');
   const gridId = useId();
@@ -46,8 +46,7 @@ export function GalleryView(): React.ReactElement {
 
   function start(): void {
     if (selectedStyleId === null) return;
-    setMode('preset');
-    setScreen('processing');
+    startGeneration({ mode: 'preset', styleId: selectedStyleId, customPrompt: null });
   }
 
   return (

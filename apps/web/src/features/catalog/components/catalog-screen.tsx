@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { useRouter } from '@/i18n/navigation';
 import { useAppStore } from '@/lib/app-store';
+import { ROUTES } from '@/lib/routes';
 
 import { CustomPromptView } from './custom-prompt-view';
 import { GalleryView } from './gallery-view';
@@ -23,12 +25,20 @@ import styles from './catalog-screen.module.css';
  * "what I'm choosing among" and scales cleanly when we add Trending/Saved.
  *
  * Day 7: back-button label + aria-label moved to i18n (`catalog.*`).
+ * M2-06: served at /style. The photo lives only in memory, so after a
+ * reload (or a link opened cold) there is nothing to style: back to /.
  */
 export function CatalogScreen(): React.ReactElement {
   const t = useTranslations('catalog');
   const image = useAppStore((s) => s.image);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const router = useRouter();
   const [mode, setMode] = useState<CatalogMode>('gallery');
+
+  useEffect(() => {
+    if (!image) router.replace(ROUTES.upload);
+  }, [image, router]);
+
+  if (!image) return <div className={styles.screen} aria-busy="true" />;
 
   return (
     <div className={styles.screen}>
@@ -44,17 +54,15 @@ export function CatalogScreen(): React.ReactElement {
         <button
           type="button"
           className={styles.backButton}
-          onClick={() => setScreen('upload')}
+          onClick={() => router.push(ROUTES.upload)}
           aria-label={t('backToPhotoAriaLabel')}
         >
           {t('backToPhoto')}
         </button>
 
-        {image && (
-          <div className={styles.photoPreview} aria-hidden="true">
-            <img src={image.previewUrl} alt="" />
-          </div>
-        )}
+        <div className={styles.photoPreview} aria-hidden="true">
+          <img src={image.previewUrl} alt="" />
+        </div>
 
         {/* Right slot intentionally left blank — each view owns its own
             primary CTA (Generate / Try this style / Try this hairstyle). */}

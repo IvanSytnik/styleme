@@ -3,9 +3,11 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { useRouter } from '@/i18n/navigation';
 import { track } from '@/lib/analytics';
 import { useAppStore } from '@/lib/app-store';
 import { publicEnv } from '@/lib/env';
+import { ROUTES } from '@/lib/routes';
 import {
   fetchResultBlob,
   resultFileName,
@@ -15,6 +17,7 @@ import {
 } from '@/lib/result-image';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
 
+import { useResult } from '../api/use-result';
 import { ResultImage } from './result-image';
 import styles from './result-screen.module.css';
 
@@ -33,18 +36,23 @@ import styles from './result-screen.module.css';
  * instead of saving an error body; Share is offered only where the browser
  * can share the file (the old desktop fallback copied a link to a private
  * photo that expires within the hour); a failed image shows a placeholder.
+ *
+ * M2-06: served at /result/:id and fed by useResult(id) instead of store
+ * fields: the run this tab made, or the server's row after a reload or from
+ * a link. The style name comes from that generation's own parameters, not
+ * from the catalog's current selection. Without the photo in memory there
+ * is no "before" (the after image is shown alone) and no "Try another
+ * style" (that needs the photo).
  */
-export function ResultScreen(): React.ReactElement {
+export function ResultScreen({ id }: { id: string }): React.ReactElement {
   const t = useTranslations('result');
-  const image = useAppStore((s) => s.image);
-  const resultUrl = useAppStore((s) => s.resultUrl);
-  const mode = useAppStore((s) => s.mode);
-  const styleId = useAppStore((s) => s.selectedStyleId);
-  const customPrompt = useAppStore((s) => s.customPrompt);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const router = useRouter();
+  const hasPhoto = useAppStore((s) => s.image !== null);
   const reset = useAppStore((s) => s.reset);
+  const result = useResult(id);
+  const { resultUrl, photoUrl } = result;
 
-  const styleName = useStyleDisplayName({ mode, styleId, customPrompt });
+  const styleName = useStyleDisplayName(result);
 
   const canShareFiles = useCanShareFiles();
   const [sharing, setSharing] = useState(false);
@@ -84,11 +92,25 @@ export function ResultScreen(): React.ReactElement {
     }
   }
 
-  if (!resultUrl) {
+  function startOver(): void {
+    reset();
+    router.push(ROUTES.upload);
+  }
+
+  if (result.status === 'loading') {
+    return <div className={styles.screen} aria-busy="true" />;
+  }
+
+  if (result.status !== 'ready') {
     return (
       <div className={styles.screen}>
-        <p>{t('noResult')}</p>
-        <button type="button" className={styles.primaryButton} onClick={reset}>
+        <p>{result.status === 'missing' ? t('noResult') : t('loadFailed')}</p>
+        {result.status === 'error' && (
+          <button type="button" className={styles.secondaryButton} onClick={result.refetch}>
+            {t('tryAgain')}
+          </button>
+        )}
+        <button type="button" className={styles.primaryButton} onClick={startOver}>
           {t('startOver')}
         </button>
       </div>
@@ -102,11 +124,13 @@ export function ResultScreen(): React.ReactElement {
         {styleName && <p className={styles.subtitle}>{styleName}</p>}
       </header>
 
-      <div className={styles.compare}>
-        <figure className={styles.figure}>
-          <img src={image?.previewUrl} alt={t('beforeAlt')} />
-          <figcaption className={styles.caption}>{t('before')}</figcaption>
-        </figure>
+      <div className={photoUrl ? styles.compare : styles.single}>
+        {photoUrl && (
+          <figure className={styles.figure}>
+            <img src={photoUrl} alt={t('beforeAlt')} />
+            <figcaption className={styles.caption}>{t('before')}</figcaption>
+          </figure>
+        )}
         <figure className={styles.figure}>
           <ResultImage
             src={resultUrl}
@@ -124,7 +148,7 @@ export function ResultScreen(): React.ReactElement {
             type="button"
             className={styles.secondaryButton}
             onClick={handleShare}
-            disabled={sharing || imageUnavailable}
+            disabled={sharing || imageUnavailable || !resultUrl}
           >
             {sharing ? t('sharing') : t('share')}
           </button>
@@ -133,7 +157,7 @@ export function ResultScreen(): React.ReactElement {
           type="button"
           className={styles.primaryButton}
           onClick={handleDownload}
-          disabled={imageUnavailable}
+          disabled={imageUnavailable || !resultUrl}
         >
           {t('download')}
         </button>
@@ -145,10 +169,12 @@ export function ResultScreen(): React.ReactElement {
       )}
 
       <div className={styles.secondaryActions}>
-        <button type="button" className={styles.linkButton} onClick={() => setScreen('catalog')}>
-          {t('tryAnotherStyle')}
-        </button>
-        <button type="button" className={styles.linkButton} onClick={reset}>
+        {hasPhoto && (
+          <button type="button" className={styles.linkButton} onClick={() => router.push(ROUTES.style)}>
+            {t('tryAnotherStyle')}
+          </button>
+        )}
+        <button type="button" className={styles.linkButton} onClick={startOver}>
           {t('useAnotherPhoto')}
         </button>
         {publicEnv.NEXT_PUBLIC_FEEDBACK_URL && (

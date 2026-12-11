@@ -11,6 +11,8 @@
  * retryable UPSTREAM_FAILED instead of a spinner that never ends.
  * M1-13 (UX-03): a request that never reached the server (offline, DNS,
  * CORS) throws NETWORK_ERROR, so the UI can say so in the user's language.
+ * M2-06: transforms send a client-chosen requestId; getTransformStatus reads
+ * its outcome after a reload, getGeneration serves deep links.
  */
 
 import { ERROR_CODES, LIMITS } from '@styleme/shared';
@@ -21,10 +23,12 @@ import type {
   ClientEventInput,
   DeleteAllGenerationsResult,
   ErrorCode,
+  Generation,
   GenerationListPage,
   HairstyleListItem,
   HealthCheckResponse,
   TransformResult,
+  TransformStatus,
 } from '@styleme/shared';
 
 import { getAuthToken } from './auth-provider';
@@ -181,10 +185,11 @@ export const api = {
 
   // Transforms wait on the model: bounded so a stalled API never leaves the
   // processing screen spinning (the API's own deadline normally fires first).
-  transformByStyleId: (image: Blob, styleId: number) => {
+  transformByStyleId: (image: Blob, styleId: number, requestId: string) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('styleId', String(styleId));
+    fd.append('requestId', requestId);
     return request<TransformResult>('/api/transform', {
       method: 'POST',
       body: fd,
@@ -192,10 +197,11 @@ export const api = {
     });
   },
 
-  transformCustom: (image: Blob, hairstyle: string) => {
+  transformCustom: (image: Blob, hairstyle: string, requestId: string) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('hairstyle', hairstyle);
+    fd.append('requestId', requestId);
     return request<TransformResult>('/api/transform/custom', {
       method: 'POST',
       body: fd,
@@ -203,16 +209,23 @@ export const api = {
     });
   },
 
-  transformWithReference: (image: Blob, reference: Blob) => {
+  transformWithReference: (image: Blob, reference: Blob, requestId: string) => {
     const fd = new FormData();
     fd.append('image', image);
     fd.append('reference', reference);
+    fd.append('requestId', requestId);
     return request<TransformResult>('/api/transform/reference', {
       method: 'POST',
       body: fd,
       timeoutMs: LIMITS.TRANSFORM_CLIENT_TIMEOUT_MS,
     });
   },
+
+  /** M2-06: outcome of a transform by its request id; 404 = never seen. */
+  getTransformStatus: (requestId: string) =>
+    request<TransformStatus>(`/api/transform/status/${encodeURIComponent(requestId)}`),
+
+  getGeneration: (id: string) => request<Generation>(`/api/generations/${encodeURIComponent(id)}`),
 
   listGenerations: (opts: { cursor?: string; limit?: number } = {}) => {
     const params = new URLSearchParams();

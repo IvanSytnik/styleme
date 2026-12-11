@@ -3,10 +3,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 
+import { usePathname, useRouter } from '@/i18n/navigation';
 import { api } from '@/lib/api-client';
 import { useAppStore } from '@/lib/app-store';
 import { useAuth } from '@/lib/auth-provider';
 import { publicEnv } from '@/lib/env';
+import { ROUTES } from '@/lib/routes';
 import { ThemeSwitcher } from '@/features/theme/components/theme-switcher';
 import { LanguageSwitcher } from '@/features/theme/components/language-switcher';
 import { WatchAdButton } from '@/features/rewards/components/watch-ad-button';
@@ -28,12 +30,14 @@ import styles from './app-header.module.css';
  * the mount-duplication trade-off this implies.
  * M1-14 (UX-07): the credit balance stays visible on phones (it used to be
  * hidden below 640px).
+ * M2-06: navigation goes through the URL. The brand clears the draft and
+ * opens /, History opens /history; a generation in flight keeps running.
  */
 export function AppHeader(): React.ReactElement {
   const t = useTranslations('header');
   const reset = useAppStore((s) => s.reset);
-  const screen = useAppStore((s) => s.screen);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const router = useRouter();
+  const pathname = usePathname();
   const { isReady, authFailed } = useAuth();
 
   const balance = useQuery({
@@ -43,14 +47,19 @@ export function AppHeader(): React.ReactElement {
     staleTime: 30_000,
   });
 
-  const showHistoryButton = screen !== 'history' && screen !== 'history-detail';
+  const showHistoryButton = pathname !== ROUTES.history && !pathname.startsWith(`${ROUTES.history}/`);
+  const openHistory = (): void => router.push(ROUTES.history);
+  const goHome = (): void => {
+    reset();
+    router.push(ROUTES.upload);
+  };
 
   return (
     <header className={styles.header}>
       <button
         type="button"
         className={styles.brand}
-        onClick={reset}
+        onClick={goHome}
         aria-label={t('brandHomeAriaLabel')}
       >
         <span className={styles.brandMark} aria-hidden="true" />
@@ -84,7 +93,7 @@ export function AppHeader(): React.ReactElement {
             <button
               type="button"
               className={styles.historyButton}
-              onClick={() => setScreen('history')}
+              onClick={openHistory}
               aria-label={t('openHistoryAriaLabel')}
             >
               <span aria-hidden="true">🕘</span>
@@ -113,7 +122,7 @@ export function AppHeader(): React.ReactElement {
 
         <BurgerMenu
           showHistoryButton={showHistoryButton}
-          onOpenHistory={() => setScreen('history')}
+          onOpenHistory={openHistory}
           historyLabel={t('historyLabel')}
           openHistoryAriaLabel={t('openHistoryAriaLabel')}
         />

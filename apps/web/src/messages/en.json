@@ -180,7 +180,13 @@
     "photoAlt": "Your photo",
     "title": "Creating your new look",
     "hint": "This usually takes under a minute…",
-    "hintSlow": "Still working. After a quiet spell the first look can take up to 2 minutes."
+    "hintSlow": "Still working. After a quiet spell the first look can take up to 2 minutes.",
+    "resumeHint": "Picking up where you left off…",
+    "lostTitle": "We couldn't find this generation",
+    "lostBody": "It may not have reached us, or it was too long ago. Every finished result is in your History.",
+    "openHistory": "Open History",
+    "readyToast": "Your new look is ready",
+    "viewResult": "View"
   },
   "result": {
     "shareTitle": "My new look with StyleMe",
@@ -201,7 +207,9 @@
     "imageUnavailable": "Couldn't load the image",
     "downloadFailed": "Couldn't download the image. Please try again.",
     "shareFailed": "Couldn't share the image. Please try again.",
-    "feedback": "Send feedback"
+    "feedback": "Send feedback",
+    "loadFailed": "Couldn't load this result.",
+    "tryAgain": "Try again"
   },
   "errors": {
     "generic": {

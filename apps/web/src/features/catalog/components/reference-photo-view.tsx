@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useAppStore } from '@/lib/app-store';
 import { ImageDecodeError, resizeImage } from '@/lib/image-resize';
 import { isHeic, SOURCE_ACCEPT, validateSourceFile } from '@/lib/validate-source-file';
+import { useStartGeneration } from '@/features/processing/lib/use-start-generation';
 
 import styles from './reference-photo-view.module.css';
 
@@ -27,8 +28,7 @@ export function ReferencePhotoView(): React.ReactElement {
   const t = useTranslations('catalog.reference');
   const referenceImage = useAppStore((s) => s.referenceImage);
   const setReferenceImage = useAppStore((s) => s.setReferenceImage);
-  const setMode = useAppStore((s) => s.setMode);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const startGeneration = useStartGeneration();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -89,9 +89,8 @@ export function ReferencePhotoView(): React.ReactElement {
 
   const onSubmit = useCallback((): void => {
     if (!referenceImage) return;
-    setMode('reference');
-    setScreen('processing');
-  }, [referenceImage, setMode, setScreen]);
+    startGeneration({ mode: 'reference', styleId: null, customPrompt: null });
+  }, [referenceImage, startGeneration]);
 
   const canSubmit = !!referenceImage && !isProcessing;
 
