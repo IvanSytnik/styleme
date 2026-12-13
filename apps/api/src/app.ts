@@ -23,7 +23,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 
-import { LIMITS } from '@styleme/shared';
+import { ERROR_CODES, LIMITS } from '@styleme/shared';
 
 import { env } from './env';
 import { logger } from './logger';
@@ -31,6 +31,7 @@ import { errorHandler } from './middleware/error-handler';
 import { ipRateLimit } from './middleware/rate-limit';
 import { requestId } from './middleware/request-id';
 import { billingRouter } from './routes/billing';
+import { eventsRouter } from './routes/events';
 import { generationsRouter } from './routes/generations';
 import { hairstylesRouter } from './routes/hairstyles';
 import { healthRouter } from './routes/health';
@@ -39,7 +40,8 @@ import { transformRouter } from './routes/transform';
 export function createApp(): Express {
   const app = express();
 
-  app.set('trust proxy', 1);
+  // M1-05 / SEC-08: hop count from the environment (default 1), see env-config.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS ?? 1);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
@@ -71,12 +73,13 @@ export function createApp(): Express {
   app.use(billingRouter);
   app.use(transformRouter);
   app.use(generationsRouter);
+  app.use(eventsRouter);
 
   // 404
   app.use((req, res) => {
     res.status(404).json({
       success: false,
-      error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${req.path}` },
+      error: { code: ERROR_CODES.NOT_FOUND, message: `No route for ${req.method} ${req.path}` },
     });
   });
 

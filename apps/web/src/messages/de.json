@@ -134,15 +134,16 @@
     "reference": {
       "resultLabel": "Individueller Stil aus Referenzfoto",
       "intro": "Laden Sie ein Foto einer Person mit der gewünschten Frisur hoch. Die KI überträgt Schnitt, Länge, Farbe und Textur auf Ihr Selfie.",
-      "unsupportedFormat": "Nicht unterstütztes Format. Bitte JPEG, PNG oder WebP verwenden.",
+      "unsupportedFormat": "Nicht unterstütztes Format. Bitte verwenden Sie JPEG, PNG, WebP oder HEIC.",
       "tooLarge": "Bild ist zu groß. Versuchen Sie ein kleineres Foto.",
       "processing": "Dieses Bild konnte nicht verarbeitet werden. Versuchen Sie ein anderes.",
       "uploadAriaLabel": "Referenzfoto hochladen",
       "previewAlt": "Vorschau der Referenzfrisur",
       "processingImage": "Bild wird verarbeitet…",
       "dropHint": "Foto hierher ziehen oder klicken zum Auswählen",
-      "sizeHint": "JPEG, PNG, WebP",
-      "submit": "Diese Frisur ausprobieren ✨"
+      "sizeHint": "JPEG, PNG, WebP, HEIC",
+      "submit": "Diese Frisur ausprobieren ✨",
+      "heicUnsupported": "Dieser Browser kann HEIC-Fotos nicht öffnen. Versuchen Sie Safari oder exportieren Sie das Foto als JPEG."
     },
     "modeSelector": {
       "ariaLabel": "Wie möchten Sie eine Frisur auswählen?",
@@ -168,7 +169,9 @@
         "Kurzer Pixie-Cut, platinblond, leicht zerzaust",
         "Lange, gestufte Haare mit Curtain Bangs, warmes Kastanienbraun",
         "Schulterlange Locken, tiefes Kupferrot, mit weichem Mittelscheitel"
-      ]
+      ],
+      "tooShort": "Bitte schreiben Sie mindestens {min} Zeichen.",
+      "tooLong": "Bitte höchstens {max} Zeichen."
     }
   },
   "processing": {
@@ -176,7 +179,14 @@
     "tryAgainButton": "Erneut versuchen",
     "photoAlt": "Ihr Foto",
     "title": "Ihr neuer Look entsteht",
-    "hint": "Dauert normalerweise 15–30 Sekunden…"
+    "hint": "Das dauert meist weniger als eine Minute…",
+    "hintSlow": "Wir arbeiten noch daran. Nach einer Pause kann der erste Look bis zu 2 Minuten dauern.",
+    "resumeHint": "Wir machen dort weiter, wo Sie aufgehört haben…",
+    "lostTitle": "Diese Generierung wurde nicht gefunden",
+    "lostBody": "Sie hat uns vielleicht nicht erreicht, oder sie liegt zu lange zurück. Alle fertigen Ergebnisse finden Sie in Ihrem Verlauf.",
+    "openHistory": "Verlauf öffnen",
+    "readyToast": "Ihr neuer Look ist fertig",
+    "viewResult": "Ansehen"
   },
   "result": {
     "shareTitle": "Mein neuer Look mit StyleMe",
@@ -189,21 +199,27 @@
     "before": "Vorher",
     "afterAlt": "Nachher",
     "after": "Nachher",
-    "linkCopied": "✓ Link kopiert",
     "sharing": "Wird geteilt…",
     "share": "Teilen",
     "download": "Herunterladen ⬇",
     "tryAnotherStyle": "Anderen Stil ausprobieren",
-    "useAnotherPhoto": "Anderes Foto verwenden"
+    "useAnotherPhoto": "Anderes Foto verwenden",
+    "imageUnavailable": "Das Bild konnte nicht geladen werden",
+    "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
+    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut.",
+    "feedback": "Feedback senden",
+    "loadFailed": "Dieses Ergebnis konnte nicht geladen werden.",
+    "tryAgain": "Erneut versuchen"
   },
   "errors": {
     "generic": {
       "title": "Etwas ist schiefgelaufen",
-      "unexpectedBody": "Unerwarteter Fehler"
+      "body": "Etwas Unerwartetes ist passiert. Bitte versuchen Sie es erneut."
     },
     "QUOTA_EXCEEDED": {
       "title": "Keine Credits mehr",
-      "body": "Sie haben alle kostenlosen Generierungen für heute genutzt. Schauen Sie eine Werbung an oder kommen Sie morgen wieder."
+      "body": "Sie haben heute alle kostenlosen Generierungen verbraucht.",
+      "resetsIn": "Die kostenlosen Generierungen werden {when} zurückgesetzt."
     },
     "RATE_LIMITED": {
       "title": "Zu schnell",
@@ -227,7 +243,7 @@
     },
     "FILE_TOO_LARGE": {
       "title": "Bild zu groß",
-      "body": "Bitte verwenden Sie ein Bild unter 10 MB. Wir passen die Größe für Sie an."
+      "body": "Dieses Foto ist zu groß für die Verarbeitung. Bitte versuchen Sie ein anderes Foto."
     },
     "UNSUPPORTED_MIME": {
       "title": "Nicht unterstütztes Format",
@@ -248,6 +264,52 @@
     "AD_CAP_REACHED": {
       "title": "Tageslimit für Werbung erreicht",
       "body": "Sie haben heute die maximale Anzahl an Werbungen angesehen. Kommen Sie morgen für mehr wieder!"
+    },
+    "DAILY_LIMIT_REACHED": {
+      "title": "Tageslimit erreicht",
+      "body": "Die kostenlosen Generierungen für Ihr Netzwerk sind für heute aufgebraucht. So bleibt StyleMe für alle kostenlos.",
+      "resetsIn": "Sie können {when} wieder generieren."
+    },
+    "CAPACITY_REACHED": {
+      "title": "Die kostenlose Kapazität für heute ist aufgebraucht",
+      "body": "StyleMe ist kostenlos und hat deshalb ein tägliches Limit für alle – heute ist es erreicht. Ihre Credits bleiben erhalten.",
+      "resetsIn": "Generieren ist {when} wieder möglich."
+    },
+    "INVALID_STYLE_ID": {
+      "title": "Stil nicht verfügbar",
+      "body": "Diese Frisur ist nicht verfügbar. Bitte wählen Sie eine andere."
+    },
+    "FORBIDDEN": {
+      "title": "Nicht erlaubt",
+      "body": "Sie haben keinen Zugriff darauf."
+    },
+    "NOT_FOUND": {
+      "title": "Nicht gefunden",
+      "body": "Wir konnten nicht finden, wonach Sie suchen."
+    },
+    "INTERNAL_ERROR": {
+      "title": "Etwas ist schiefgelaufen",
+      "body": "Bei uns ist etwas schiefgelaufen. Bitte versuchen Sie es erneut."
+    },
+    "CONFIG_MISSING": {
+      "title": "Vorübergehend nicht verfügbar",
+      "body": "Diese Funktion ist gerade nicht verfügbar. Bitte versuchen Sie es später erneut."
+    },
+    "NETWORK_ERROR": {
+      "title": "Keine Verbindung",
+      "body": "StyleMe ist nicht erreichbar. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+    },
+    "AUTH_FAILED": {
+      "title": "Verbindung fehlgeschlagen",
+      "body": "Wir konnten Ihre Sitzung nicht starten. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+    },
+    "boundary": {
+      "body": "Diese Ansicht funktioniert wegen eines unerwarteten Fehlers nicht mehr.",
+      "retry": "Erneut versuchen"
+    },
+    "DUPLICATE_REQUEST": {
+      "title": "Läuft bereits",
+      "body": "Diese Generierung läuft bereits. Das Ergebnis erscheint hier oder in Ihrem Verlauf."
     }
   },
   "header": {
@@ -266,7 +328,8 @@
       "de": "Deutsch",
       "uk": "Українська",
       "ru": "Русский"
-    }
+    },
+    "feedback": "Feedback"
   },
   "rewards": {
     "comingSoonTitle": "Demnächst — Werbung ansehen für zusätzliche Generierungen",
@@ -294,15 +357,32 @@
     "titlePrefix": "Neue ",
     "titleAccent": "Frisur ausprobieren",
     "subtitle": "Laden Sie ein klares Foto Ihres Gesichts hoch und probieren Sie über 40 KI-Frisuren aus.",
-    "invalidFile": "Bitte wählen Sie eine Bilddatei (JPEG, PNG oder WebP).",
+    "invalidFile": "Bitte wählen Sie eine Bilddatei (JPEG, PNG, WebP oder HEIC).",
     "tooLarge": "Dieses Bild ist zu groß. Bitte wähle eine Datei unter 25 MB.",
     "genericError": "Bildverarbeitung fehlgeschlagen",
     "preparing": "Ihr Foto wird vorbereitet…",
     "dropHint": "Foto hierher ziehen oder klicken zum Auswählen",
-    "sizeHint": "JPEG, PNG oder WebP",
+    "sizeHint": "JPEG, PNG, WebP oder HEIC",
     "uploadAriaLabel": "Foto hochladen",
     "takePhoto": "Foto aufnehmen",
-    "privacy": "Ihr Foto bleibt bis zum Start der Generierung auf Ihrem Gerät. Wir speichern es nicht nach der Ergebnislieferung."
+    "privacy": "Ihr Foto bleibt bis zum Start der Generierung auf Ihrem Gerät. Wir speichern es nicht nach der Ergebnislieferung.",
+    "camera": {
+      "title": "Selfie aufnehmen",
+      "close": "Kamera schließen",
+      "previewAriaLabel": "Kameravorschau",
+      "starting": "Kamera wird gestartet…",
+      "capture": "Foto aufnehmen",
+      "retake": "Neu aufnehmen",
+      "usePhoto": "Dieses Foto verwenden",
+      "reviewAlt": "Ihr Foto",
+      "chooseInstead": "Stattdessen ein Foto wählen",
+      "problem": {
+        "denied": "Der Kamerazugriff ist blockiert. Erlauben Sie ihn in den Browsereinstellungen oder wählen Sie stattdessen ein Foto.",
+        "notFound": "Auf diesem Gerät wurde keine Kamera gefunden.",
+        "failed": "Die Kamera konnte nicht gestartet werden. Möglicherweise wird sie von einer anderen App verwendet."
+      }
+    },
+    "heicUnsupported": "Dieser Browser kann HEIC-Fotos nicht öffnen. Versuchen Sie Safari oder exportieren Sie das Foto als JPEG."
   },
   "history": {
     "title": "Verlauf",
@@ -321,7 +401,6 @@
     "download": "Herunterladen ⬇",
     "share": "Teilen",
     "sharing": "Wird geteilt…",
-    "linkCopied": "✓ Link kopiert",
     "shareTitle": "Mein Look mit StyleMe",
     "shareText": "„{styleName}“ mit StyleMe ausprobiert",
     "deleting": "Wird gelöscht…",
@@ -332,6 +411,28 @@
       "preset": "Vorlage",
       "custom": "Individuell",
       "reference": "Referenz"
+    },
+    "imageUnavailable": "Bild nicht mehr verfügbar",
+    "downloadFailed": "Das Bild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.",
+    "shareFailed": "Das Bild konnte nicht geteilt werden. Bitte versuchen Sie es erneut.",
+    "deleteAll": {
+      "button": "Alle meine Daten löschen",
+      "explain": "Entfernt alle Ihre generierten Bilder, eigenen Beschreibungen und Ihren Nutzungsverlauf von unseren Servern. Dies kann nicht rückgängig gemacht werden.",
+      "confirm": "Ja, alles löschen",
+      "deleting": "Wird gelöscht…",
+      "done": "Alle Ihre Daten wurden gelöscht",
+      "failed": "Ihre Daten konnten nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    },
+    "deleteToast": {
+      "done": "Gelöscht",
+      "alreadyDeleted": "Das wurde bereits gelöscht.",
+      "failed": "Löschen fehlgeschlagen. Bitte versuchen Sie es erneut."
+    },
+    "regenerateToast": {
+      "preset": "Laden Sie ein Foto hoch, um „{name}“ erneut auszuprobieren.",
+      "presetUnknown": "Laden Sie ein Foto hoch, um diesen Stil erneut auszuprobieren.",
+      "custom": "Laden Sie ein Foto hoch, um diese Beschreibung erneut auszuprobieren.",
+      "reference": "Laden Sie ein Foto hoch und wählen Sie eine Referenz, um es erneut zu versuchen."
     }
   },
   "theme": {
@@ -339,5 +440,14 @@
     "light": "Hell",
     "system": "System",
     "dark": "Dunkel"
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "body": "Diese Seite existiert nicht. Vielleicht wurde sie verschoben, oder der Link ist falsch.",
+    "home": "Zu StyleMe"
+  },
+  "meta": {
+    "title": "StyleMe — Frisuren mit KI ausprobieren",
+    "description": "Laden Sie ein Foto hoch und probieren Sie über 40 Frisuren mit KI aus."
   }
 }

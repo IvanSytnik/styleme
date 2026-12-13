@@ -19,20 +19,20 @@
   align-self: flex-start;
   padding: 0.5rem 0.875rem;
   background: transparent;
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid var(--border-1);
   border-radius: 0.5rem;
-  color: var(--color-text, #111);
+  color: var(--text-1);
   font-weight: 500;
   cursor: pointer;
   transition: background 150ms ease;
 }
 
 .backButton:hover {
-  background: var(--color-surface-elevated, #f9fafb);
+  background: var(--bg-2);
 }
 
 .backButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -46,7 +46,7 @@
   margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-text, #111);
+  color: var(--text-1);
   overflow-wrap: break-word;
   hyphens: auto;
 }
@@ -56,14 +56,14 @@
   align-items: center;
   gap: 0.5rem;
   margin: 0;
-  color: var(--color-text-muted, #6b7280);
+  color: var(--text-3);
   font-size: 0.875rem;
 }
 
 .modeBadge {
   padding: 2px 8px;
-  background: var(--color-accent-soft, #ede9fe);
-  color: var(--color-accent, #7c3aed);
+  background: var(--accent-soft);
+  color: var(--accent);
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 600;
@@ -75,7 +75,7 @@
   width: 100%;
   border-radius: 0.75rem;
   overflow: hidden;
-  background: var(--color-surface-elevated, #f9fafb);
+  background: var(--bg-2);
 }
 
 .image {
@@ -86,19 +86,28 @@
 
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  /* 2 or 3 buttons: Share only appears where files can be shared. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 0.5rem;
+}
+
+.actionError {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--danger);
 }
 
 @media (max-width: 480px) {
   .actions {
+    grid-auto-flow: row;
     grid-template-columns: 1fr;
   }
 }
 
 .primaryButton {
   padding: 0.875rem 1rem;
-  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  background: var(--gradient);
   color: #fff;
   border: none;
   border-radius: 0.5rem;
@@ -109,15 +118,15 @@
 
 .primaryButton:hover { transform: translateY(-1px); }
 .primaryButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .secondaryButton {
   padding: 0.875rem 1rem;
-  background: var(--color-surface, #fff);
-  color: var(--color-text, #111);
-  border: 1px solid var(--color-border, #e5e7eb);
+  background: var(--bg-1);
+  color: var(--text-1);
+  border: 1px solid var(--border-1);
   border-radius: 0.5rem;
   font-weight: 500;
   cursor: pointer;
@@ -125,11 +134,11 @@
 }
 
 .secondaryButton:hover {
-  background: var(--color-surface-elevated, #f9fafb);
+  background: var(--bg-2);
 }
 
 .secondaryButton:focus-visible {
-  outline: 2px solid var(--color-accent, #7c3aed);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -138,14 +147,14 @@
   align-items: center;
   gap: 0.5rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--color-border, #e5e7eb);
+  border-top: 1px solid var(--border-1);
   margin-top: 0.5rem;
 }
 
 .dangerButton {
   padding: 0.625rem 1rem;
   background: transparent;
-  color: #dc2626;
+  color: var(--danger);
   border: 1px solid transparent;
   border-radius: 0.5rem;
   font-weight: 500;
@@ -156,18 +165,18 @@
 }
 
 .dangerButton:hover {
-  background: rgba(220, 38, 38, 0.08);
-  border-color: rgba(220, 38, 38, 0.3);
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .dangerButton:focus-visible {
-  outline: 2px solid #dc2626;
+  outline: 2px solid var(--danger);
   outline-offset: 2px;
 }
 
 .dangerConfirm {
   padding: 0.625rem 1rem;
-  background: #dc2626;
+  background: var(--danger);
   color: #fff;
   border: none;
   border-radius: 0.5rem;
@@ -176,15 +185,15 @@
 }
 
 .dangerConfirm:focus-visible {
-  outline: 2px solid #dc2626;
+  outline: 2px solid var(--danger);
   outline-offset: 2px;
 }
 
 .dangerCancel {
   padding: 0.625rem 1rem;
   background: transparent;
-  color: var(--color-text-muted, #6b7280);
-  border: 1px solid var(--color-border, #e5e7eb);
+  color: var(--text-3);
+  border: 1px solid var(--border-1);
   border-radius: 0.5rem;
   font-weight: 500;
   cursor: pointer;
@@ -193,5 +202,12 @@
 .notFound {
   padding: 2rem;
   text-align: center;
-  color: var(--color-text-muted, #6b7280);
+  color: var(--text-3);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }

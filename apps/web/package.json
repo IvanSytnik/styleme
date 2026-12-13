@@ -14,18 +14,19 @@
     "e2e:report": "playwright show-report"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.9.1",
+    "@hookform/resolvers": "^7.0.10",
+    "@sentry/nextjs": "11.12.0",
     "@styleme/shared": "*",
-    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/auth-js": "^2.109.0",
     "@tanstack/react-query": "^5.66.0",
-    "next": "16.2.9",
+    "next": "16.5.0",
     "next-intl": "^4.13.1",
     "next-themes": "^0.4.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hook-form": "^7.55.0",
     "sonner": "^1.7.1",
-    "zod": "^3.24.1",
+    "zod": "^4.6.7",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
@@ -34,7 +35,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.5.0",
     "typescript": "^5"
   }
 }

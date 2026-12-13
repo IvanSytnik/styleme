@@ -3,10 +3,12 @@
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { useAppStore } from '@/lib/app-store';
+import { useRouter } from '@/i18n/navigation';
+import { ROUTES } from '@/lib/routes';
 
 import { useGenerations } from '../api/use-generations';
 
+import { DeleteAllData } from './delete-all-data';
 import { HistoryCard } from './history-card';
 
 import styles from './history-screen.module.css';
@@ -19,11 +21,11 @@ import styles from './history-screen.module.css';
  * pattern — no manual scroll listeners, no throttling headaches.
  *
  * Day 7: strings moved to i18n (`history.*`).
+ * M1-09: "Delete all my data" at the end of a populated list.
  */
 export function HistoryScreen(): React.ReactElement {
   const t = useTranslations('history');
-  const setScreen = useAppStore((s) => s.setScreen);
-  const setDetailGenerationId = useAppStore((s) => s.setDetailGenerationId);
+  const router = useRouter();
 
   const {
     data,
@@ -57,8 +59,7 @@ export function HistoryScreen(): React.ReactElement {
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   const openDetail = (id: string): void => {
-    setDetailGenerationId(id);
-    setScreen('history-detail');
+    router.push(ROUTES.historyDetail(id));
   };
 
   const items = data?.pages.flatMap((p) => p.items) ?? [];
@@ -116,7 +117,7 @@ export function HistoryScreen(): React.ReactElement {
           <button
             type="button"
             className={styles.primaryButton}
-            onClick={() => setScreen('upload')}
+            onClick={() => router.push(ROUTES.upload)}
           >
             {t('emptyCta')}
           </button>
@@ -158,6 +159,8 @@ export function HistoryScreen(): React.ReactElement {
           {t('end')}
         </p>
       )}
+
+      <DeleteAllData />
     </section>
   );
 }

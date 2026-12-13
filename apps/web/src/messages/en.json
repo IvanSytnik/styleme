@@ -134,15 +134,16 @@
     "reference": {
       "resultLabel": "Custom style from reference photo",
       "intro": "Upload a photo of someone with the hairstyle you want. The AI will copy the cut, length, colour, and texture onto your selfie.",
-      "unsupportedFormat": "Unsupported format. Please use JPEG, PNG, or WebP.",
+      "unsupportedFormat": "Unsupported format. Please use JPEG, PNG, WebP or HEIC.",
       "tooLarge": "Image is too large. Try a smaller photo.",
       "processing": "Could not process this image. Try another one.",
       "uploadAriaLabel": "Upload reference photo",
       "previewAlt": "Reference hairstyle preview",
       "processingImage": "Processing image…",
       "dropHint": "Drop a photo here, or click to choose",
-      "sizeHint": "JPEG, PNG, WebP",
-      "submit": "Try this hairstyle ✨"
+      "sizeHint": "JPEG, PNG, WebP, HEIC",
+      "submit": "Try this hairstyle ✨",
+      "heicUnsupported": "This browser can't open HEIC photos. Try Safari, or export the photo as JPEG."
     },
     "modeSelector": {
       "ariaLabel": "How would you like to choose a hairstyle?",
@@ -168,7 +169,9 @@
         "Short pixie cut, platinum blonde, slightly tousled",
         "Long layered hair with curtain bangs, warm chestnut brown",
         "Shoulder-length curls, deep auburn, with a soft middle parting"
-      ]
+      ],
+      "tooShort": "Please write at least {min} characters.",
+      "tooLong": "Please keep it to {max} characters or fewer."
     }
   },
   "processing": {
@@ -176,7 +179,14 @@
     "tryAgainButton": "Try again",
     "photoAlt": "Your photo",
     "title": "Creating your new look",
-    "hint": "Usually takes 15–30 seconds…"
+    "hint": "This usually takes under a minute…",
+    "hintSlow": "Still working. After a quiet spell the first look can take up to 2 minutes.",
+    "resumeHint": "Picking up where you left off…",
+    "lostTitle": "We couldn't find this generation",
+    "lostBody": "It may not have reached us, or it was too long ago. Every finished result is in your History.",
+    "openHistory": "Open History",
+    "readyToast": "Your new look is ready",
+    "viewResult": "View"
   },
   "result": {
     "shareTitle": "My new look with StyleMe",
@@ -189,21 +199,27 @@
     "before": "Before",
     "afterAlt": "After",
     "after": "After",
-    "linkCopied": "✓ Link copied",
     "sharing": "Sharing…",
     "share": "Share",
     "download": "Download ⬇",
     "tryAnotherStyle": "Try another style",
-    "useAnotherPhoto": "Use another photo"
+    "useAnotherPhoto": "Use another photo",
+    "imageUnavailable": "Couldn't load the image",
+    "downloadFailed": "Couldn't download the image. Please try again.",
+    "shareFailed": "Couldn't share the image. Please try again.",
+    "feedback": "Send feedback",
+    "loadFailed": "Couldn't load this result.",
+    "tryAgain": "Try again"
   },
   "errors": {
     "generic": {
       "title": "Something went wrong",
-      "unexpectedBody": "Unexpected error"
+      "body": "Something unexpected happened. Please try again."
     },
     "QUOTA_EXCEEDED": {
       "title": "No credits left",
-      "body": "You've used all your free generations for today. Watch an ad to earn more, or come back tomorrow."
+      "body": "You've used all your free generations for today.",
+      "resetsIn": "Free generations reset {when}."
     },
     "RATE_LIMITED": {
       "title": "Too fast",
@@ -227,7 +243,7 @@
     },
     "FILE_TOO_LARGE": {
       "title": "Image too large",
-      "body": "Please use an image smaller than 10 MB. We'll resize it for you."
+      "body": "This photo is too large to process. Please try a different photo."
     },
     "UNSUPPORTED_MIME": {
       "title": "Unsupported format",
@@ -248,6 +264,52 @@
     "AD_CAP_REACHED": {
       "title": "Daily ad limit reached",
       "body": "You've watched the maximum number of ads for today. Come back tomorrow for more!"
+    },
+    "DAILY_LIMIT_REACHED": {
+      "title": "Daily limit reached",
+      "body": "Today's free generations from your network are used up. This keeps StyleMe free for everyone.",
+      "resetsIn": "You can generate again {when}."
+    },
+    "CAPACITY_REACHED": {
+      "title": "Today's free capacity is used up",
+      "body": "StyleMe is free, so it has a daily limit for everyone, and today it's reached. Your credits are safe.",
+      "resetsIn": "Generation opens again {when}."
+    },
+    "INVALID_STYLE_ID": {
+      "title": "Style not available",
+      "body": "This hairstyle isn't available. Please pick another one."
+    },
+    "FORBIDDEN": {
+      "title": "Not allowed",
+      "body": "You don't have access to this."
+    },
+    "NOT_FOUND": {
+      "title": "Not found",
+      "body": "We couldn't find what you were looking for."
+    },
+    "INTERNAL_ERROR": {
+      "title": "Something went wrong",
+      "body": "Something went wrong on our side. Please try again."
+    },
+    "CONFIG_MISSING": {
+      "title": "Temporarily unavailable",
+      "body": "This feature isn't available right now. Please try again later."
+    },
+    "NETWORK_ERROR": {
+      "title": "No connection",
+      "body": "We couldn't reach StyleMe. Check your internet connection and try again."
+    },
+    "AUTH_FAILED": {
+      "title": "Couldn't connect",
+      "body": "We couldn't start your session. Check your internet connection and try again."
+    },
+    "boundary": {
+      "body": "This screen stopped working because of an unexpected error.",
+      "retry": "Try again"
+    },
+    "DUPLICATE_REQUEST": {
+      "title": "Already in progress",
+      "body": "This generation is already running. The result will appear here or in your History."
     }
   },
   "header": {
@@ -266,7 +328,8 @@
       "de": "Deutsch",
       "uk": "Українська",
       "ru": "Русский"
-    }
+    },
+    "feedback": "Feedback"
   },
   "rewards": {
     "comingSoonTitle": "Coming soon — watch ads to earn extra generations",
@@ -294,15 +357,32 @@
     "titlePrefix": "Try a new ",
     "titleAccent": "hairstyle",
     "subtitle": "Upload a clear photo of your face and try on 40+ AI hairstyles.",
-    "invalidFile": "Please choose an image file (JPEG, PNG, or WebP).",
+    "invalidFile": "Please choose an image file (JPEG, PNG, WebP or HEIC).",
     "tooLarge": "That image is too large. Please choose a file under 25 MB.",
     "genericError": "Failed to process the image",
     "preparing": "Preparing your photo…",
     "dropHint": "Drop a photo or click to choose",
-    "sizeHint": "JPEG, PNG or WebP",
+    "sizeHint": "JPEG, PNG, WebP or HEIC",
     "uploadAriaLabel": "Upload photo",
     "takePhoto": "Take a photo",
-    "privacy": "Your photo stays on your device until you start a generation. We don't store it after the result is delivered."
+    "privacy": "Your photo stays on your device until you start a generation. We don't store it after the result is delivered.",
+    "camera": {
+      "title": "Take a selfie",
+      "close": "Close camera",
+      "previewAriaLabel": "Camera preview",
+      "starting": "Starting the camera…",
+      "capture": "Take photo",
+      "retake": "Retake",
+      "usePhoto": "Use this photo",
+      "reviewAlt": "Your photo",
+      "chooseInstead": "Choose a photo instead",
+      "problem": {
+        "denied": "Camera access is blocked. Allow it in your browser settings, or choose a photo instead.",
+        "notFound": "No camera found on this device.",
+        "failed": "The camera couldn't start. It may be in use by another app."
+      }
+    },
+    "heicUnsupported": "This browser can't open HEIC photos. Try Safari, or export the photo as JPEG."
   },
   "history": {
     "title": "History",
@@ -321,7 +401,6 @@
     "download": "Download ⬇",
     "share": "Share",
     "sharing": "Sharing…",
-    "linkCopied": "✓ Link copied",
     "shareTitle": "My look with StyleMe",
     "shareText": "Tried \"{styleName}\" on StyleMe",
     "deleting": "Deleting…",
@@ -332,6 +411,28 @@
       "preset": "Preset",
       "custom": "Custom",
       "reference": "Reference"
+    },
+    "imageUnavailable": "Image no longer available",
+    "downloadFailed": "Couldn't download the image. Please try again.",
+    "shareFailed": "Couldn't share the image. Please try again.",
+    "deleteAll": {
+      "button": "Delete all my data",
+      "explain": "Removes all your generated images, custom prompts and usage history from our servers. This can't be undone.",
+      "confirm": "Yes, delete everything",
+      "deleting": "Deleting…",
+      "done": "All your data has been deleted",
+      "failed": "Could not delete your data. Please try again."
+    },
+    "deleteToast": {
+      "done": "Deleted",
+      "alreadyDeleted": "This was already deleted.",
+      "failed": "Could not delete. Please try again."
+    },
+    "regenerateToast": {
+      "preset": "Upload a photo to try “{name}” again.",
+      "presetUnknown": "Upload a photo to try that style again.",
+      "custom": "Upload a photo to try that description again.",
+      "reference": "Upload a photo and pick a reference to try again."
     }
   },
   "theme": {
@@ -339,5 +440,14 @@
     "light": "Light",
     "system": "System",
     "dark": "Dark"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page doesn't exist. It may have moved, or the link is wrong.",
+    "home": "Go to StyleMe"
+  },
+  "meta": {
+    "title": "StyleMe — AI Hairstyle Try-On",
+    "description": "Upload a photo and try on 40+ hairstyles with AI."
   }
 }

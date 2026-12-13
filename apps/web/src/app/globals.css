@@ -111,3 +111,17 @@ a { color: inherit; text-decoration: none; }
   background: var(--accent);
   color: var(--text-inverse);
 }
+
+/* UX-11: honour the OS "reduce motion" setting everywhere (hover lifts,
+   modal and toast transitions, progress bars). Components may still opt
+   out of specific animations above. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

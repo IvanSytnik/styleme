@@ -6,8 +6,19 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { Generation } from '@styleme/shared';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
-import { useAppStore } from '@/lib/app-store';
+import { useRouter } from '@/i18n/navigation';
+import { track } from '@/lib/analytics';
+import { ROUTES } from '@/lib/routes';
+import {
+  fetchResultBlob,
+  resultFileName,
+  saveBlob,
+  toShareFile,
+  useCanShareFiles,
+} from '@/lib/result-image';
 import { useStyleDisplayName } from '@/features/catalog/lib/use-style-display-name';
+import { useGeneration } from '@/features/result/api/use-result';
+import { ResultImage } from '@/features/result/components/result-image';
 
 import { useDeleteGeneration } from '../api/use-delete-generation';
 import type { GenerationListPage } from '@styleme/shared';
@@ -21,8 +32,8 @@ import styles from './history-detail-screen.module.css';
  *
  * Reads the target generation directly from the React Query cache —
  * infinite-query pages are already there when we come from the list.
- * If cache is cold (rare — e.g. deep link once URL routing lands),
- * we fall back to a "not found" state.
+ * M2-06: served at /history/:id. With a cold cache (reload, link) it loads
+ * the row from GET /api/generations/:id; "not found" only on a 404.
  *
  * Actions: Regenerate, Download, Share (Web Share API), Delete.
  *
@@ -31,17 +42,18 @@ import styles from './history-detail-screen.module.css';
  * download filename). Fixed via `useStyleDisplayName`. Also: `mode`
  * badge and all button/status strings moved to i18n (`history.*`);
  * `relativeTime` now called with the active locale.
+ *
+ * M1-08: same download/share/placeholder rules as ResultScreen (see
+ * lib/result-image.ts). An expired image disables Download and Share;
+ * Regenerate and Delete still work.
  */
-export function HistoryDetailScreen(): React.ReactElement {
+export function HistoryDetailScreen({ id }: { id: string }): React.ReactElement {
   const t = useTranslations('history');
   const locale = useLocale();
-  const id = useAppStore((s) => s.detailGenerationId);
-  const setScreen = useAppStore((s) => s.setScreen);
-  const setDetailGenerationId = useAppStore((s) => s.setDetailGenerationId);
+  const router = useRouter();
   const qc = useQueryClient();
 
-  const generation = useMemo<Generation | null>(() => {
-    if (!id) return null;
+  const cached = useMemo<Generation | null>(() => {
     const data =
       qc.getQueryData<InfiniteData<GenerationListPage>>(['generations', 'infinite']);
     if (!data) return null;
@@ -51,11 +63,16 @@ export function HistoryDetailScreen(): React.ReactElement {
     }
     return null;
   }, [id, qc]);
+  const fetched = useGeneration(id, cached === null);
+  const generation = cached ?? fetched.data ?? null;
 
   const regenerate = useRegenerate();
   const del = useDeleteGeneration();
 
-  const [shareState, setShareState] = useState<'idle' | 'sharing' | 'copied'>('idle');
+  const canShareFiles = useCanShareFiles();
+  const [sharing, setSharing] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Hooks must run unconditionally — call before the `!generation` early
@@ -68,52 +85,42 @@ export function HistoryDetailScreen(): React.ReactElement {
   const displayName = resolvedName ?? t('customStyleFallback');
 
   function goBack(): void {
-    setDetailGenerationId(null);
-    setScreen('history');
+    router.push(ROUTES.history);
   }
 
+  const resultUrl = generation?.resultUrl ?? null;
+  const imageAvailable = resultUrl !== null && !imageFailed;
+
   async function handleDownload(): Promise<void> {
-    if (!generation) return;
+    if (!resultUrl) return;
+    setActionError(null);
     try {
-      const res = await fetch(generation.resultUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `styleme-${displayName.replace(/\s+/g, '-').toLowerCase()}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(await fetchResultBlob(resultUrl), resultFileName(displayName));
+      track({ name: 'download', from: 'history' });
     } catch {
-      window.open(generation.resultUrl, '_blank', 'noopener');
+      setActionError(t('downloadFailed'));
     }
   }
 
   async function handleShare(): Promise<void> {
-    if (!generation) return;
-    setShareState('sharing');
+    if (!resultUrl) return;
+    setActionError(null);
+    setSharing(true);
     try {
-      const res = await fetch(generation.resultUrl);
-      const blob = await res.blob();
-      const file = new File([blob], 'styleme-result.jpg', {
-        type: blob.type || 'image/jpeg',
+      const file = toShareFile(await fetchResultBlob(resultUrl));
+      await navigator.share({
+        files: [file],
+        title: t('shareTitle'),
+        text: t('shareText', { styleName: displayName }),
       });
-
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: t('shareTitle'),
-          text: t('shareText', { styleName: displayName }),
-        });
-        setShareState('idle');
-        return;
+      track({ name: 'share', from: 'history' });
+    } catch (err) {
+      // The user closing the share sheet is not an error.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setActionError(t('shareFailed'));
       }
-      await navigator.clipboard.writeText(generation.resultUrl);
-      setShareState('copied');
-      setTimeout(() => setShareState('idle'), 2000);
-    } catch {
-      setShareState('idle');
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -129,8 +136,13 @@ export function HistoryDetailScreen(): React.ReactElement {
       return;
     }
     del.mutate(generation.id, {
-      onSuccess: () => goBack(),
+      // Replace: Back must not return to a deleted result.
+      onSuccess: () => router.replace(ROUTES.history),
     });
+  }
+
+  if (!generation && fetched.isPending) {
+    return <section className={styles.screen} aria-busy="true" />;
   }
 
   if (!generation) {
@@ -160,11 +172,12 @@ export function HistoryDetailScreen(): React.ReactElement {
       </header>
 
       <div className={styles.imageWrap}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <ResultImage
           src={generation.resultUrl}
           alt={displayName}
+          unavailableText={t('imageUnavailable')}
           className={styles.image}
+          onUnavailable={() => setImageFailed(true)}
         />
       </div>
 
@@ -180,21 +193,26 @@ export function HistoryDetailScreen(): React.ReactElement {
           type="button"
           className={styles.secondaryButton}
           onClick={handleDownload}
+          disabled={!imageAvailable}
         >
           {t('download')}
         </button>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          onClick={handleShare}
-        >
-          {shareState === 'copied'
-            ? t('linkCopied')
-            : shareState === 'sharing'
-              ? t('sharing')
-              : t('share')}
-        </button>
+        {canShareFiles && (
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={handleShare}
+            disabled={!imageAvailable || sharing}
+          >
+            {sharing ? t('sharing') : t('share')}
+          </button>
+        )}
       </div>
+      {actionError && (
+        <p className={styles.actionError} role="status">
+          {actionError}
+        </p>
+      )}
 
       <div className={styles.dangerZone}>
         <button

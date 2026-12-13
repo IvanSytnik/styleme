@@ -12,6 +12,7 @@ import {
 } from '@styleme/shared';
 
 import { useAppStore } from '@/lib/app-store';
+import { useStartGeneration } from '@/features/processing/lib/use-start-generation';
 
 import styles from './custom-prompt-view.module.css';
 
@@ -32,8 +33,7 @@ import styles from './custom-prompt-view.module.css';
 export function CustomPromptView(): React.ReactElement {
   const t = useTranslations('catalog.customPrompt');
   const setCustomPrompt = useAppStore((s) => s.setCustomPrompt);
-  const setMode = useAppStore((s) => s.setMode);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const startGeneration = useStartGeneration();
 
   const {
     register,
@@ -53,9 +53,9 @@ export function CustomPromptView(): React.ReactElement {
   // sourced from our own JSON dictionaries, not user input.
   const placeholders = t.raw('placeholders') as string[];
   // Pick once per mount, not on every render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const placeholder = useMemo(
     () => placeholders[Math.floor(Math.random() * placeholders.length)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
@@ -63,9 +63,15 @@ export function CustomPromptView(): React.ReactElement {
     // trim to match server-side schema (which does .trim() before .min())
     const trimmed = data.hairstyle.trim();
     setCustomPrompt(trimmed);
-    setMode('custom');
-    setScreen('processing');
+    startGeneration({ mode: 'custom', styleId: null, customPrompt: trimmed });
   });
+
+  // The schema's messages are English; show ours, keyed on the zod issue (UX-03).
+  const helpText = !errors.hairstyle
+    ? t('help')
+    : errors.hairstyle.type === 'too_big'
+      ? t('tooLong', { max: LIMITS.MAX_CUSTOM_PROMPT_LENGTH })
+      : t('tooShort', { min: LIMITS.MIN_CUSTOM_PROMPT_LENGTH });
 
   const counterDanger = length > LIMITS.MAX_CUSTOM_PROMPT_LENGTH;
   const counterWarning =
@@ -90,7 +96,7 @@ export function CustomPromptView(): React.ReactElement {
 
       <div className={styles.meta}>
         <span id="custom-prompt-help" className={styles.help}>
-          {errors.hairstyle?.message ?? t('help')}
+          {helpText}
         </span>
         <span
           id="custom-prompt-counter"

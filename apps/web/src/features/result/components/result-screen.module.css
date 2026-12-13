@@ -31,6 +31,13 @@
   gap: 12px;
 }
 
+/* M2-06: after a reload there is no "before"; the result alone, centred. */
+.single {
+  display: grid;
+  grid-template-columns: minmax(0, 360px);
+  justify-content: center;
+}
+
 .figure {
   position: relative;
   margin: 0;
@@ -107,6 +114,7 @@
 }
 
 .linkButton {
+  text-decoration: none; /* also used on <a> (feedback link) */
   background: transparent;
   border: 0;
   color: var(--accent);
@@ -117,3 +125,17 @@
 }
 
 .linkButton:hover { color: var(--accent-strong); text-decoration: underline; }
+
+.actionError {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--danger, #dc2626);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}

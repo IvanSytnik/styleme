@@ -22,12 +22,22 @@
  * every consumer MUST coerce (see toInt/decodePayload patterns). Never
  * store JSON; store flat delimited strings. This is enforced by
  * tests/ad-session.contract.test.ts.
+ *
+ * M1-04: Upstash commands are bounded — 2 retries and a 2 s timeout per
+ * command — instead of the SDK's unbounded defaults (see createUpstashRedis).
+ *
+ * M1-05: `incrby` added — every check-then-write on counters became a single
+ * atomic increment whose return value decides (ADR-020).
+ *
+ * ADR-013: the singleton is wrapped with the environment key prefix
+ * (`dev:` outside production, none in production) — see redis-prefix.ts.
  */
 
 import { Redis } from '@upstash/redis';
 
-import { env, hasUpstash } from '../env';
+import { env, hasUpstash, redisKeyPrefix } from '../env';
 import { logger } from '../logger';
+import { withKeyPrefix } from './redis-prefix';
 
 export interface RedisLike {
   /**
@@ -36,8 +46,18 @@ export interface RedisLike {
    * Consumers must coerce defensively.
    */
   get(key: string): Promise<unknown>;
-  set(key: string, value: string, opts?: { ex?: number }): Promise<unknown>;
+  /**
+   * With `nx`, writes only when the key is absent and resolves to null when
+   * it was present ('OK' otherwise). M2-06: the atomic claim of a request id.
+   */
+  set(key: string, value: string, opts?: { ex?: number; nx?: boolean }): Promise<unknown>;
   incr(key: string): Promise<number>;
+  /**
+   * Adds `increment` (may be negative) and returns the new value; a missing
+   * key counts as 0. Like INCR it keeps the key's TTL. M1-05: the atomic
+   * primitive behind credit reservation, refund and capped grants.
+   */
+  incrby(key: string, increment: number): Promise<number>;
   expire(key: string, seconds: number): Promise<unknown>;
   ttl(key: string): Promise<number>;
   /** Returns the number of keys removed (0 or 1 for a single key). */
@@ -59,7 +79,9 @@ export class InMemoryRedis implements RedisLike {
     return this.store.get(key)?.value ?? null;
   }
 
-  async set(key: string, value: string, opts?: { ex?: number }): Promise<'OK'> {
+  async set(key: string, value: string, opts?: { ex?: number; nx?: boolean }): Promise<'OK' | null> {
+    this.cleanup(key);
+    if (opts?.nx && this.store.has(key)) return null;
     const expiresAt = opts?.ex ? Date.now() + opts.ex * 1000 : null;
     this.store.set(key, { value, expiresAt });
     return 'OK';
@@ -69,6 +91,17 @@ export class InMemoryRedis implements RedisLike {
     this.cleanup(key);
     const current = this.store.get(key);
     const next = current ? parseInt(current.value, 10) + 1 : 1;
+    this.store.set(key, {
+      value: String(next),
+      expiresAt: current?.expiresAt ?? null,
+    });
+    return next;
+  }
+
+  async incrby(key: string, increment: number): Promise<number> {
+    this.cleanup(key);
+    const current = this.store.get(key);
+    const next = (current ? parseInt(current.value, 10) : 0) + increment;
     this.store.set(key, {
       value: String(next),
       expiresAt: current?.expiresAt ?? null,
@@ -97,18 +130,44 @@ export class InMemoryRedis implements RedisLike {
   }
 }
 
+/**
+ * Upstash request bounds (M1-04). The SDK default is 5 retries with
+ * exponential backoff (~4.3 s of sleeping) and no request timeout, so one
+ * stalled REST call could hold a request open indefinitely. Upstash and the
+ * API both run in Frankfurt; a healthy command takes a few ms.
+ */
+export const UPSTASH_RETRIES = 2;
+export const UPSTASH_BACKOFF_BASE_MS = 50;
+/** One budget per command, all of its attempts included. */
+export const UPSTASH_REQUEST_TIMEOUT_MS = 2_000;
+
 /** Explicit Upstash construction — used by the singleton AND by contract tests. */
-export function createUpstashRedis(url: string, token: string): RedisLike {
-  return new Redis({ url, token }) as unknown as RedisLike;
+export function createUpstashRedis(
+  url: string,
+  token: string,
+  { requestTimeoutMs = UPSTASH_REQUEST_TIMEOUT_MS }: { requestTimeoutMs?: number } = {},
+): RedisLike {
+  return new Redis({
+    url,
+    token,
+    retry: {
+      retries: UPSTASH_RETRIES,
+      backoff: (retryCount) => UPSTASH_BACKOFF_BASE_MS * 2 ** retryCount,
+    },
+    // Must be the FUNCTION form: given a plain AbortSignal, the SDK turns an
+    // abort into a successful response whose result is the abort reason
+    // (a fake value, not an error). The function form makes it throw.
+    signal: () => AbortSignal.timeout(requestTimeoutMs),
+  }) as unknown as RedisLike;
 }
 
 let _redis: RedisLike;
 if (hasUpstash) {
   _redis = createUpstashRedis(env.UPSTASH_REDIS_REST_URL!, env.UPSTASH_REDIS_REST_TOKEN!);
-  logger.info('[redis] Using Upstash');
+  logger.info({ keyPrefix: redisKeyPrefix || '(none)' }, '[redis] Using Upstash');
 } else {
   _redis = new InMemoryRedis();
   logger.warn('[redis] Using in-memory fallback (development only)');
 }
 
-export const redis = _redis;
+export const redis = withKeyPrefix(_redis, redisKeyPrefix);

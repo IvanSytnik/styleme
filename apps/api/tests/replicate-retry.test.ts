@@ -11,6 +11,7 @@ import {
   extractResultUrl,
   isReplicate429,
   parseRetryAfterMs,
+  raceAbort,
 } from '../src/lib/replicate-retry';
 
 function apiError(message: string, status?: number): Error {
@@ -95,5 +96,51 @@ describe('extractResultUrl', () => {
     expect(() => extractResultUrl(42)).toThrow();
     expect(() => extractResultUrl([])).toThrow();
     expect(() => extractResultUrl({ nope: true })).toThrow();
+  });
+});
+
+describe('raceAbort', () => {
+  const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+  it('settles like the promise when the signal never aborts', async () => {
+    const controller = new AbortController();
+
+    await expect(raceAbort(Promise.resolve('ok'), controller.signal)).resolves.toBe('ok');
+    await expect(raceAbort(Promise.reject(new Error('boom')), controller.signal)).rejects.toThrow('boom');
+  });
+
+  it('rejects with the abort reason while the promise is still pending', async () => {
+    const controller = new AbortController();
+    const raced = raceAbort(never<string>(), controller.signal);
+
+    controller.abort(new Error('deadline'));
+
+    await expect(raced).rejects.toThrow('deadline');
+  });
+
+  it('rejects at once when the signal is already aborted', async () => {
+    await expect(raceAbort(never(), AbortSignal.abort(new Error('late')))).rejects.toThrow('late');
+  });
+
+  it('absorbs a rejection from the losing promise', async () => {
+    const controller = new AbortController();
+    let rejectLoser!: (err: Error) => void;
+    const loser = new Promise<string>((_, reject) => {
+      rejectLoser = reject;
+    });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    const raced = raceAbort(loser, controller.signal);
+    controller.abort(new Error('deadline'));
+    await expect(raced).rejects.toThrow('deadline');
+    rejectLoser(new Error('loser failed later'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    process.off('unhandledRejection', onUnhandled);
+    expect(unhandled).toEqual([]);
   });
 });

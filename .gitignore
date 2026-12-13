@@ -58,3 +58,8 @@ PROJECT_MEMORY.md
 AUDIT_REPORT.md
 .claude/
 LESSONS_LEARNED.md
+
+# Model bake-off (M1-02): real faces, never committed
+bakeoff-out/
+bakeoff-photos/
+test-results/

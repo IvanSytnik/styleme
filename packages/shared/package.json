@@ -4,6 +4,7 @@
   "private": true,
   "description": "Shared types, constants and catalog for StyleMe apps",
   "main": "dist/index.js",
+  "sideEffects": false,
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
@@ -13,11 +14,20 @@
     "./hairstyles/prompts": {
       "types": "./dist/hairstyles/prompts.d.ts",
       "default": "./dist/hairstyles/prompts.js"
+    },
+    "./env-guard": {
+      "types": "./dist/env-guard.d.ts",
+      "default": "./dist/env-guard.js"
     }
   },
   "typesVersions": {
     "*": {
-      "hairstyles/prompts": ["dist/hairstyles/prompts.d.ts"]
+      "hairstyles/prompts": [
+        "dist/hairstyles/prompts.d.ts"
+      ],
+      "env-guard": [
+        "dist/env-guard.d.ts"
+      ]
     }
   },
   "files": [
@@ -32,10 +42,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.3.3",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

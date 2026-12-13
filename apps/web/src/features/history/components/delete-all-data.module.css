@@ -1,0 +1,72 @@
+.zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-1);
+}
+
+.title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.explain {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-3);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.button,
+.confirm,
+.cancel {
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.button:hover {
+  background: var(--danger-soft);
+}
+
+.confirm {
+  background: var(--danger);
+  color: #fff;
+  border: 1px solid var(--danger);
+  font-weight: 600;
+}
+
+.cancel {
+  background: transparent;
+  color: var(--text-3);
+  border: 1px solid var(--border-1);
+}
+
+.button:focus-visible,
+.confirm:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
+.button:disabled,
+.confirm:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

@@ -2,7 +2,8 @@
 
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { rovingKeyDown, rovingTabIndex } from '@/lib/roving-focus';
+import { useIsClient } from '@/lib/use-is-client';
 
 import styles from './theme-switcher.module.css';
 
@@ -20,9 +21,7 @@ type Mode = 'light' | 'dark' | 'system';
 export function ThemeSwitcher(): React.ReactElement | null {
   const t = useTranslations('theme');
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   // Reserve space pre-mount to avoid layout shift, but render nothing visible.
   if (!mounted) {
@@ -33,18 +32,20 @@ export function ThemeSwitcher(): React.ReactElement | null {
 
   const options: { value: Mode; label: string; icon: string }[] = [
     { value: 'light', label: t('light'), icon: '☀' },
-    { value: 'system', label: t('system'), icon: '⌥' },
+    { value: 'system', label: t('system'), icon: '◐' },
     { value: 'dark', label: t('dark'), icon: '☾' },
   ];
 
   return (
     <div className={styles.switcher} role="radiogroup" aria-label={t('ariaLabel')}>
-      {options.map((opt) => (
+      {options.map((opt, index) => (
         <button
           key={opt.value}
           type="button"
           role="radio"
           aria-checked={current === opt.value}
+          tabIndex={rovingTabIndex(index, options.findIndex((o) => o.value === current))}
+          onKeyDown={rovingKeyDown(index, options.length, (i) => setTheme(options[i]!.value))}
           aria-label={opt.label}
           className={`${styles.option} ${current === opt.value ? styles.active : ''}`}
           onClick={() => setTheme(opt.value)}

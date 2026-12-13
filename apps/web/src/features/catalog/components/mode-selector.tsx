@@ -2,6 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 
+import { rovingKeyDown, rovingTabIndex } from '@/lib/roving-focus';
+
 import styles from './mode-selector.module.css';
 
 export type CatalogMode = 'gallery' | 'custom' | 'reference';
@@ -27,7 +29,7 @@ export function ModeSelector({ value, onChange }: Props): React.ReactElement {
 
   return (
     <div className={styles.root} role="radiogroup" aria-label={t('ariaLabel')}>
-      {MODES.map((mode) => {
+      {MODES.map((mode, index) => {
         const selected = mode.id === value;
         return (
           <button
@@ -35,6 +37,8 @@ export function ModeSelector({ value, onChange }: Props): React.ReactElement {
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={rovingTabIndex(index, MODES.findIndex((m) => m.id === value))}
+            onKeyDown={rovingKeyDown(index, MODES.length, (i) => onChange(MODES[i]!.id))}
             className={`${styles.mode} ${selected ? styles.selected : ''}`}
             onClick={() => onChange(mode.id)}
           >

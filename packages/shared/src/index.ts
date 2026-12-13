@@ -7,5 +7,6 @@
 
 export * from './types/api';
 export * from './constants/limits';
+export * from './constants/domains';
 export * from './hairstyles/ui';
 export * from './schemas';

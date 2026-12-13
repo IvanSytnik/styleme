@@ -4,10 +4,10 @@ import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { ACCEPTED_MIME_TYPES, LIMITS } from '@styleme/shared';
-
 import { useAppStore } from '@/lib/app-store';
-import { validateSourceFile } from '@/lib/validate-source-file';
+import { ImageDecodeError, resizeImage } from '@/lib/image-resize';
+import { isHeic, SOURCE_ACCEPT, validateSourceFile } from '@/lib/validate-source-file';
+import { useStartGeneration } from '@/features/processing/lib/use-start-generation';
 
 import styles from './reference-photo-view.module.css';
 
@@ -28,8 +28,7 @@ export function ReferencePhotoView(): React.ReactElement {
   const t = useTranslations('catalog.reference');
   const referenceImage = useAppStore((s) => s.referenceImage);
   const setReferenceImage = useAppStore((s) => s.setReferenceImage);
-  const setMode = useAppStore((s) => s.setMode);
-  const setScreen = useAppStore((s) => s.setScreen);
+  const startGeneration = useStartGeneration();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -49,34 +48,13 @@ export function ReferencePhotoView(): React.ReactElement {
 
       setIsProcessing(true);
       try {
-        const bitmap = await createImageBitmap(file, {
-          imageOrientation: 'from-image',
-        });
-        const { width: srcW, height: srcH } = bitmap;
-        const maxEdge = LIMITS.MAX_IMAGE_DIMENSION;
-        const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
-        const dstW = Math.round(srcW * scale);
-        const dstH = Math.round(srcH * scale);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = dstW;
-        canvas.height = dstH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas 2D not available');
-        ctx.drawImage(bitmap, 0, 0, dstW, dstH);
-        bitmap.close();
-
-        const blob: Blob | null = await new Promise((resolve) =>
-          canvas.toBlob(resolve, 'image/jpeg', LIMITS.JPEG_QUALITY / 100),
-        );
-        if (!blob) throw new Error('Failed to encode JPEG');
-
+        // Same decode + resize as the main photo (M1-15: also HEIC-aware).
+        const { blob } = await resizeImage(file);
         const previewUrl = URL.createObjectURL(blob);
         setReferenceImage({ previewUrl, blob });
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.error('[reference-photo] resize failed', err);
-        toast.error(t('processing'));
+        toast.error(err instanceof ImageDecodeError && isHeic(file) ? t('heicUnsupported') : t('processing'));
       } finally {
         setIsProcessing(false);
       }
@@ -111,9 +89,8 @@ export function ReferencePhotoView(): React.ReactElement {
 
   const onSubmit = useCallback((): void => {
     if (!referenceImage) return;
-    setMode('reference');
-    setScreen('processing');
-  }, [referenceImage, setMode, setScreen]);
+    startGeneration({ mode: 'reference', styleId: null, customPrompt: null });
+  }, [referenceImage, startGeneration]);
 
   const canSubmit = !!referenceImage && !isProcessing;
 
@@ -140,7 +117,7 @@ export function ReferencePhotoView(): React.ReactElement {
         <input
           ref={inputRef}
           type="file"
-          accept={(ACCEPTED_MIME_TYPES as readonly string[]).join(',')}
+          accept={SOURCE_ACCEPT}
           onChange={onFileChange}
           className={styles.fileInput}
           aria-hidden="true"

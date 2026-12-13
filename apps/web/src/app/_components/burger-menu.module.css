@@ -87,6 +87,7 @@
 }
 
 .historyItem {
+  text-decoration: none; /* also used on <a> (feedback link) */
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;

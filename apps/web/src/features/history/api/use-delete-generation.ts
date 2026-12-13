@@ -1,9 +1,10 @@
 'use client';
 
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
-import type { GenerationListPage } from '@styleme/shared';
+import { ERROR_CODES, type GenerationListPage } from '@styleme/shared';
 
 import { api, ApiClientError } from '@/lib/api-client';
 
@@ -24,6 +25,7 @@ interface DeleteContext {
  */
 export function useDeleteGeneration() {
   const qc = useQueryClient();
+  const t = useTranslations('history.deleteToast');
   const key = ['generations', 'infinite'] as const;
 
   return useMutation<{ deleted: true }, ApiClientError, string, DeleteContext>({
@@ -49,15 +51,11 @@ export function useDeleteGeneration() {
     onError: (err, _id, ctx) => {
       // Roll back
       if (ctx?.previous) qc.setQueryData(key, ctx.previous);
-      const msg =
-        err.code === 'NOT_FOUND'
-          ? 'Generation was already deleted.'
-          : 'Could not delete. Please try again.';
-      toast.error(msg);
+      toast.error(err.code === ERROR_CODES.NOT_FOUND ? t('alreadyDeleted') : t('failed'));
     },
 
     onSuccess: () => {
-      toast.success('Generation deleted');
+      toast.success(t('done'));
     },
 
     onSettled: () => {

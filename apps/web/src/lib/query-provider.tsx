@@ -33,7 +33,12 @@ function makeQueryClient(): QueryClient {
  * Mirrors the pattern recommended in the TanStack Query Next.js guide.
  */
 let browserQueryClient: QueryClient | undefined;
-function getQueryClient(): QueryClient {
+/**
+ * Also for code outside React (M2-06: the generation runner), which must
+ * reach the same cache the provider holds. On the client it is one instance
+ * for the page's life, so a locale switch remounting the provider keeps it.
+ */
+export function getQueryClient(): QueryClient {
   if (typeof window === 'undefined') {
     return makeQueryClient();
   }

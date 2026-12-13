@@ -1,6 +1,6 @@
 # CI — Day 8 (ADR-011 unit/contract, ADR-012 E2E)
 #
-# Job `ci` gates every PR/push: typecheck → build → unit tests.
+# Job `ci` gates every PR/push: typecheck → lint → build → unit tests.
 # Job `e2e` runs Playwright against mocked-Replicate + real Supabase auth.
 # E2E is NON-BLOCKING for now (continue-on-error) — we harden it to
 # blocking once it proves stable on CI hardware (target: 2 weeks green).
@@ -25,9 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -40,6 +40,9 @@ jobs:
 
       - name: Typecheck (all workspaces)
         run: npm run typecheck
+
+      - name: Lint (web)
+        run: npm run lint --workspace=@styleme/web
 
       - name: Build API
         run: npm run build:api
@@ -66,9 +69,9 @@ jobs:
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -95,7 +98,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: apps/web/playwright-report

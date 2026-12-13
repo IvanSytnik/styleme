@@ -9,22 +9,61 @@
  * UnsupportedMimeError are now mapped to stable envelope codes instead of
  * falling through to a generic 500. Previously an oversized upload or a
  * bad MIME returned 500 INTERNAL_ERROR with no actionable client code.
+ *
+ * M1-04 (SEC-06): express.json() failures (malformed JSON, body over
+ * LIMITS.MAX_JSON_BODY_BYTES) are client errors and answer 400 / 413
+ * instead of a generic 500.
+ *
+ * Wave E: every 5xx is logged at error level here, and only here, so each one
+ * becomes exactly one Sentry event (instrument.ts). Throw sites that wrap a
+ * lower-level failure pass it as `cause` instead of logging it themselves.
  */
 import type { ErrorRequestHandler } from 'express';
 import { MulterError } from 'multer';
-import { ERROR_CODES, type ApiError, type ApiResponse } from '@styleme/shared';
+import { ERROR_CODES, type ApiError, type ApiResponse, type ErrorCode } from '@styleme/shared';
 import { isProd } from '../env';
 import { logger } from '../logger';
+
+/**
+ * Retry-After sent with every 503 (M1-04). 503s mean a dependency we must
+ * not run without (Redis) is failing; a short hint keeps well-behaved
+ * clients from hammering it.
+ */
+export const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
 
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: string,
+    public readonly code: ErrorCode,
     message: string,
     public readonly details?: Record<string, unknown>,
+    /** The underlying failure, for logs and Sentry only — never sent to the client. */
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, cause === undefined ? undefined : { cause });
     this.name = 'HttpError';
+  }
+}
+
+/**
+ * Runs an operation on a dependency the request must not proceed without
+ * (Redis: quota, caps, ad sessions) and turns its failure into 503
+ * SERVICE_UNAVAILABLE, with the failure as cause (M1-05). HttpErrors pass
+ * through untouched. Before this, billing answered a Redis outage with a
+ * bare 500.
+ */
+export async function failClosed<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op();
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(
+      503,
+      ERROR_CODES.SERVICE_UNAVAILABLE,
+      'Service temporarily unavailable. Please try again shortly.',
+      undefined,
+      err,
+    );
   }
 }
 
@@ -48,7 +87,7 @@ export class UnsupportedMimeError extends Error {
  */
 function mapMulterError(err: MulterError): {
   status: number;
-  code: string;
+  code: ErrorCode;
   message: string;
 } {
   switch (err.code) {
@@ -75,6 +114,43 @@ function mapMulterError(err: MulterError): {
   }
 }
 
+/**
+ * Errors raised by express.json() (body-parser / raw-body). They are
+ * http-errors instances carrying a documented `type` discriminator
+ * ('entity.parse.failed', 'entity.too.large', 'charset.unsupported', ...),
+ * the HTTP status it implies, and `expose` (true for 4xx). We match on
+ * those fields, never on `message`.
+ */
+interface BodyParserError extends Error {
+  type: string;
+  status: number;
+  expose: boolean;
+}
+
+function isBodyParserError(err: unknown): err is BodyParserError {
+  if (!(err instanceof Error)) return false;
+  const candidate = err as Partial<BodyParserError>;
+  return (
+    typeof candidate.type === 'string' &&
+    typeof candidate.status === 'number' &&
+    typeof candidate.expose === 'boolean'
+  );
+}
+
+function mapBodyParserError(err: BodyParserError): {
+  status: number;
+  code: ErrorCode;
+  message: string;
+} {
+  if (err.type === 'entity.too.large') {
+    return { status: 413, code: ERROR_CODES.VALIDATION_FAILED, message: 'Request body is too large' };
+  }
+  if (err.status >= 400 && err.status < 500) {
+    return { status: err.status, code: ERROR_CODES.VALIDATION_FAILED, message: 'Malformed request body' };
+  }
+  return { status: 500, code: ERROR_CODES.INTERNAL_ERROR, message: 'Internal server error' };
+}
+
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // Already-sent response: can't recover, just log.
   if (res.headersSent) {
@@ -83,12 +159,40 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   if (err instanceof HttpError) {
+    if (err.status >= 500) {
+      logger.error(
+        { err, reqId: req.id, userId: req.user?.id, path: req.path, method: req.method, code: err.code },
+        '[errorHandler] server error',
+      );
+    }
+    if (err.status === 503) {
+      res.setHeader('Retry-After', String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
+    }
+    const retryAfter = err.details?.retryAfterSeconds;
+    if (err.status === 429 && typeof retryAfter === 'number' && retryAfter > 0) {
+      res.setHeader('Retry-After', String(Math.ceil(retryAfter)));
+    }
     const apiError: ApiError = {
       code: err.code,
       message: err.message,
       ...(err.details ? { details: err.details } : {}),
     };
     res.status(err.status).json({ success: false, error: apiError } satisfies ApiResponse);
+    return;
+  }
+
+  // express.json(): malformed or oversized JSON body.
+  if (isBodyParserError(err)) {
+    const mapped = mapBodyParserError(err);
+    if (mapped.status >= 500) {
+      logger.error({ err, reqId: req.id, path: req.path, method: req.method }, '[errorHandler] body parser error');
+    } else {
+      logger.warn({ reqId: req.id, bodyParserType: err.type }, '[errorHandler] request body rejected');
+    }
+    res.status(mapped.status).json({
+      success: false,
+      error: { code: mapped.code, message: mapped.message },
+    } satisfies ApiResponse);
     return;
   }
 
@@ -124,7 +228,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
   // Unknown / unexpected error: log full details, return generic to client.
   logger.error(
-    { err, reqId: req.id, path: req.path, method: req.method },
+    { err, reqId: req.id, userId: req.user?.id, path: req.path, method: req.method },
     '[errorHandler] unhandled',
   );
   const message = isProd ? 'Internal server error' : (err as Error).message ?? 'Internal server error';

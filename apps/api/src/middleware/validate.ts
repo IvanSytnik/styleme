@@ -7,17 +7,17 @@
  */
 
 import type { NextFunction, Request, Response } from 'express';
-import type { ZodSchema, ZodError } from 'zod';
+import { z } from 'zod';
 
 import { ERROR_CODES, type ApiResponse } from '@styleme/shared';
 
 type Source = 'body' | 'query' | 'params';
 
-function formatZodError(error: ZodError): Record<string, string[]> {
-  return error.flatten().fieldErrors as Record<string, string[]>;
+function formatZodError(error: z.ZodError): Record<string, string[]> {
+  return z.flattenError(error).fieldErrors as Record<string, string[]>;
 }
 
-export function validate<T>(schema: ZodSchema<T>, source: Source = 'body') {
+export function validate<T>(schema: z.ZodType<T>, source: Source = 'body') {
   return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req[source]);
     if (!result.success) {
